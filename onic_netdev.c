@@ -19,6 +19,9 @@
 #include <linux/etherdevice.h>
 #include <linux/netdevice.h>
 
+#include <linux/bpf.h>
+#include <linux/bpf_trace.h>
+
 #include "onic_netdev.h"
 #include "qdma_access/qdma_register.h"
 #include "onic.h"
@@ -107,6 +110,42 @@ static void onic_rx_refill(struct onic_rx_queue *q)
 	onic_set_rx_head(priv->hw.qdma, q->qid, ring->next_to_use);
 }
 
+#define ONIC_PAD 16
+#define IXGBE_XDP_PASS 0
+#define IXGBE_XDP_CONSUMED 1
+
+static struct sk_buff *onic_run_xdp(struct onic_ring  *rx_ring,
+				     struct xdp_buff *xdp)
+{
+	int result = IXGBE_XDP_PASS;
+	struct bpf_prog *xdp_prog;
+	u32 act;
+
+	rcu_read_lock();
+	xdp_prog = READ_ONCE(rx_ring->xdp_prog);
+
+	if (!xdp_prog)
+		goto xdp_out;
+
+	act = bpf_prog_run_xdp(xdp_prog, xdp);
+	switch (act) {
+	case XDP_PASS:
+		break;
+	default:
+		bpf_warn_invalid_xdp_action(act);
+		fallthrough;
+	case XDP_TX:
+	//case XDP_ABORTED:
+	//	trace_xdp_exception(rx_ring->netdev, xdp_prog, act);
+		/* fallthrough -- handle aborts by dropping packet */
+	case XDP_DROP:
+		result = IXGBE_XDP_CONSUMED;
+		break;
+	}
+xdp_out:
+	rcu_read_unlock();
+	return ERR_PTR(-result);
+}
 static int onic_rx_poll(struct napi_struct *napi, int budget)
 {
 	struct onic_rx_queue *q =
@@ -121,7 +160,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	u8 *cmpl_stat_ptr;
 	u32 color_stat;
 	int work = 0;
-	int i, rv;
+	int i; 
 	bool napi_cmpl_rval = 0;
 	bool flipped = 0;
 	bool debug = 0;
@@ -181,15 +220,32 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		struct onic_rx_buffer *buf =
 			&q->buffer[desc_ring->next_to_clean];
 		struct sk_buff *skb;
+		struct xdp_buff xdp;
 		int len = cmpl.pkt_len;
 		u8 *data;
-		skb = napi_alloc_skb(napi, len);
+		/* maximum packet size is 1514, less than the page size */
+		data = (u8 *)(page_address(buf->pg) + buf->offset);
+
+		//XDP processing
+		if(1) {
+			xdp.data = page_address(buf->pg) +
+				buf->offset;
+			xdp.data_hard_start = xdp.data -
+				ONIC_PAD; //ixgbe_rx_offset(rx_ring);
+			xdp.data_end = xdp.data + len;
+
+			skb = onic_run_xdp(desc_ring, &xdp);
+ 		}
+		if (IS_ERR(skb)) {
+			priv->netdev_stats.rx_packets++;
+			priv->netdev_stats.rx_bytes += len;
+			//rx_buffer->pagecnt_bias++;
+		} 
+		/*skb = napi_alloc_skb(napi, len);
 		if (!skb) {
 			rv = -ENOMEM;
 			break;
 		}
-		/* maximum packet size is 1514, less than the page size */
-		data = (u8 *)(page_address(buf->pg) + buf->offset);
 		skb_put_data(skb, data, len);
 		skb->protocol = eth_type_trans(skb, q->netdev);
 		skb->ip_summed = CHECKSUM_NONE;
@@ -199,6 +255,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			netdev_err(q->netdev, "napi_gro_receive, err = %d", rv);
 			break;
 		}
+		*/
 		priv->netdev_stats.rx_packets++;
 		priv->netdev_stats.rx_bytes += len;
 
@@ -310,6 +367,8 @@ out_of_budget:
 			priv->netdev_stats.rx_bytes);
 	return work;
 }
+
+
 
 static void onic_clear_tx_queue(struct onic_private *priv, u16 qid)
 {
@@ -427,6 +486,7 @@ static void onic_clear_rx_queue(struct onic_private *priv, u16 qid)
 	real_count = ring->count - 1;
 	size = QDMA_C2H_ST_DESC_SIZE * real_count + QDMA_WB_STAT_SIZE;
 	size = ALIGN(size, PAGE_SIZE);
+	ring->xdp_prog = NULL;
 
 	if (ring->desc)
 		dma_free_coherent(&priv->pdev->dev, size, ring->desc,
@@ -437,6 +497,7 @@ static void onic_clear_rx_queue(struct onic_private *priv, u16 qid)
 	size = QDMA_C2H_CMPL_SIZE * real_count + QDMA_C2H_CMPL_STAT_SIZE;
 	size = ALIGN(size, PAGE_SIZE);
 
+	ring->xdp_prog = NULL;
 	if (ring->desc)
 		dma_free_coherent(&priv->pdev->dev, size, ring->desc,
 				  ring->dma_addr);
@@ -496,6 +557,7 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 	ring->next_to_use = 0;
 	ring->next_to_clean = 0;
 	ring->color = 0;
+	ring->xdp_prog = priv->xdp_prog;
 
 	/* initialize RX buffers */
 	q->buffer =
@@ -549,6 +611,7 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 	ring->next_to_use = 0;
 	ring->next_to_clean = 0;
 	ring->color = 1;
+	ring->xdp_prog = priv->xdp_prog;
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6,1,0)
 	netif_napi_add(dev, &q->napi, onic_rx_poll);

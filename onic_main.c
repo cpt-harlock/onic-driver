@@ -22,6 +22,9 @@
 #include <linux/etherdevice.h>
 #include <linux/netdevice.h>
 #include <linux/moduleparam.h>
+#include <linux/bpf.h>
+#include <linux/bpf_trace.h>
+#include <linux/atomic.h>
 
 #include "onic.h"
 #include "onic_hardware.h"
@@ -123,6 +126,59 @@ static const unsigned char onic_default_dev_addr[] = {
 	0x00, 0x0A, 0x35, 0x00, 0x00, 0x00
 };
 
+static int onic_xdp_setup(struct net_device *dev, struct bpf_prog *prog)
+{
+        //int i, frame_size = dev->mtu + ETH_HLEN + ETH_FCS_LEN + VLAN_HLEN;
+        int i; 
+	struct onic_private *adapter = netdev_priv(dev);
+	struct bpf_prog *old_prog;
+
+	//if (adapter->flags & IXGBE_FLAG_SRIOV_ENABLED)
+	//	return -EINVAL;
+
+	//if (adapter->flags & IXGBE_FLAG_DCB_ENABLED)
+	//	return -EINVAL;
+
+	/* verify onic ring attributes are sufficient for XDP */
+	//for (i = 0; i < adapter->num_rx_queues; i++) {
+		//struct onic_rx_queue *ring = adapter->rx_queue[i]->desc_ring;
+
+		//if (ring_is_rsc_enabled(ring))
+		//	return -EINVAL;
+
+		// check frame size!!
+		//if (frame_size > ixgbe_rx_bufsz(ring))
+		//	return -EINVAL;
+	//}
+
+	old_prog = xchg(&adapter->xdp_prog, prog);
+	for (i = 0; i < adapter->num_rx_queues; i++)
+		// CHECK: ring or queue ?
+		// xchg(&adapter->rx_ring[i]->xdp_prog, adapter->xdp_prog);
+		xchg(&adapter->rx_queue[i]->desc_ring.xdp_prog, adapter->xdp_prog);
+
+	if (old_prog)
+		bpf_prog_put(old_prog);
+
+	return 0;
+}
+
+
+static int onic_xdp(struct net_device *dev, struct netdev_bpf *xdp)
+{
+	
+	//struct onic_private *adapter = netdev_priv(dev);
+
+	switch (xdp->command) {
+	case XDP_SETUP_PROG:
+		return onic_xdp_setup(dev, xdp->prog);
+	//case XDP_QUERY_PROG:
+	//	xdp->prog_attached = !!(adapter->xdp_prog);
+	//	return 0;
+	default:
+		return -EINVAL;
+	}
+}
 static const struct net_device_ops onic_netdev_ops = {
 	.ndo_open = onic_open_netdev,
 	.ndo_stop = onic_stop_netdev,
@@ -131,6 +187,7 @@ static const struct net_device_ops onic_netdev_ops = {
 	.ndo_do_ioctl = onic_do_ioctl,
 	.ndo_change_mtu = onic_change_mtu,
 	.ndo_get_stats64 = onic_get_stats64,
+	.ndo_bpf= onic_xdp,
 };
 
 extern void onic_set_ethtool_ops(struct net_device *netdev);

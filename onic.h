@@ -53,6 +53,7 @@ struct onic_ring {
 	u8 *wb;			/* descriptor writeback */
 	dma_addr_t dma_addr;	/* DMA address for descriptors */
 
+	struct bpf_prog *xdp_prog;
 	u16 next_to_use;
 	u16 next_to_clean;
 	u8 color;
@@ -104,6 +105,7 @@ struct onic_private {
 	u16 num_rx_queues;
 
 	struct net_device *netdev;
+	struct bpf_prog *xdp_prog;
 	struct rtnl_link_stats64 netdev_stats;
 	spinlock_t tx_lock;
 	spinlock_t rx_lock;
