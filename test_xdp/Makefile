@@ -13,6 +13,7 @@ help:
 
 all:
 	clang -O2 -g -Wall -target bpf -c xdp_drop.c -o xdp_drop.o
+	clang -O2 -g -Wall -target bpf -c xdp_pass.c -o xdp_pass.o
 
 install-gen:
 	sudo ip link set enp65s0 xdpgeneric obj xdp_drop.o sec xdp_prog
