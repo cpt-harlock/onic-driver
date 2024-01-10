@@ -161,6 +161,23 @@ static int onic_xdp_setup(struct net_device *dev, struct bpf_prog *prog)
 	return 0;
 }
 
+static u32 onic_xdp_query(struct net_device *dev)
+{
+	struct onic_private *adapter = netdev_priv(dev);
+	const struct bpf_prog *xdp_prog;
+	int i;
+
+	//pr_info("adapter = %p \n",adapter);
+	//pr_info("adapter name = %s \n",adapter->netdev->name);
+	//pr_info("adapter num queues = %d \n",adapter->num_rx_queues);
+	//ERROR in adapter->rx_queue[i] --> NULL
+	//for (i = 0; i < adapter->num_rx_queues; i++) {
+	//	xdp_prog = rtnl_dereference(adapter->rx_queue[i]->desc_ring.xdp_prog);
+	//	if (xdp_prog)
+	//		return xdp_prog->aux->id;
+	//}
+	return 0;
+}
 
 static int onic_xdp(struct net_device *dev, struct netdev_bpf *xdp)
 {
@@ -170,9 +187,9 @@ static int onic_xdp(struct net_device *dev, struct netdev_bpf *xdp)
 	switch (xdp->command) {
 	case XDP_SETUP_PROG:
 		return onic_xdp_setup(dev, xdp->prog);
-	//case XDP_QUERY_PROG:
-	//	xdp->prog_attached = !!(adapter->xdp_prog);
-	//	return 0;
+	case XDP_QUERY_PROG:
+		xdp->prog_id = onic_xdp_query(dev);
+		return 0;
 	default:
 		return -EINVAL;
 	}
