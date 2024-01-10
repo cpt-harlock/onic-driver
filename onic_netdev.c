@@ -132,7 +132,11 @@ static struct sk_buff *onic_run_xdp(struct onic_ring  *rx_ring,
 	case XDP_PASS:
 		break;
 	default:
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
+		bpf_warn_invalid_xdp_action(NULL,xdp_prog,act);
+#else
 		bpf_warn_invalid_xdp_action(act);
+#endif
 		fallthrough;
 	case XDP_TX:
 	//case XDP_ABORTED:
