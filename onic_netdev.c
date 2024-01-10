@@ -114,7 +114,8 @@ static void onic_rx_refill(struct onic_rx_queue *q)
 //#define IXGBE_XDP_PASS 0
 //#define IXGBE_XDP_CONSUMED 1
 
-/*static struct sk_buff *onic_run_xdp(struct onic_ring  *rx_ring,
+/*
+static struct sk_buff *onic_run_xdp(struct onic_ring  *rx_ring,
 				     struct xdp_buff *xdp)
 {
 	int result = IXGBE_XDP_PASS;
@@ -132,11 +133,11 @@ static void onic_rx_refill(struct onic_rx_queue *q)
 	case XDP_PASS:
 		break;
 	default:
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
+//#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
 		bpf_warn_invalid_xdp_action(NULL,xdp_prog,act);
-#else
+//#else
 		bpf_warn_invalid_xdp_action(act);
-#endif
+//#endif
 		fallthrough;
 	case XDP_TX:
 	//case XDP_ABORTED:
