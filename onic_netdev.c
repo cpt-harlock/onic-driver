@@ -277,6 +277,9 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					//put_page(page);
 					desc_ring->xdp_drop++; 
 					xdp_drop_flag=true;
+					if (debug) {
+						pr_info("dropped %d pkts\n",desc_ring->xdp_drop);
+					}
 			}
  		}
 		rcu_read_unlock();
