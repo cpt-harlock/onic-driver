@@ -245,18 +245,19 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 			xdp.data = page_address(buf->pg) +
 				buf->offset;
+			//TODO: check HEADROOM_VALUE
 			xdp.data_hard_start = xdp.data -
 				ONIC_PAD; //ixgbe_rx_offset(rx_ring); // VIRTIO_XDP_HEADROOM 
 			xdp.data_end = xdp.data + len;
 
 			orig_data = xdp.data;
-			//skb = onic_run_xdp(desc_ring, &xdp);
 			act = bpf_prog_run_xdp(xdp_prog, &xdp);
-			//stats->xdp_packets++;
+			desc_ring->xdp_packets++; 
 			
 			switch (act) {
 				case XDP_PASS:
 					/* Recalculate length in case bpf program changed it */
+					desc_ring->xdp_pass++; 
 					delta = orig_data - xdp.data;
 					len = xdp.data_end - xdp.data;
 					break;
@@ -272,16 +273,21 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					fallthrough;
 				case XDP_DROP:
 					//goto err_xdp;
-					//stats->xdp_drop++;
-					//stats->drops++;
+					//TODO: check put_page
 					//put_page(page);
+					desc_ring->xdp_drop++; 
 					xdp_drop_flag=true;
 			}
  		}
 		rcu_read_unlock();
 
 		if (!xdp_drop_flag) {
-			//TODO  if delta !=0 ????
+			//TODO  
+			if (delta !=0) {
+				pr_err("delta != 0 not implemented!!\n");
+				rv = -ENOMEM;
+				break;
+			}
 			skb = napi_alloc_skb(napi, len);
 			if (!skb) {
 				rv = -ENOMEM;

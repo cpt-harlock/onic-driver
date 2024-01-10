@@ -54,6 +54,10 @@ struct onic_ring {
 	dma_addr_t dma_addr;	/* DMA address for descriptors */
 
 	struct bpf_prog *xdp_prog;
+	u32 xdp_packets;
+	u32 xdp_drop;
+	u32 xdp_pass;
+
 	u16 next_to_use;
 	u16 next_to_clean;
 	u8 color;

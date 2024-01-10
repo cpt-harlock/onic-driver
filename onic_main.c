@@ -146,15 +146,13 @@ static int onic_xdp_setup(struct net_device *dev, struct bpf_prog *prog)
 		//if (ring_is_rsc_enabled(ring))
 		//	return -EINVAL;
 
-		// check frame size!!
+		// TODO: check frame size!!
 		//if (frame_size > ixgbe_rx_bufsz(ring))
 		//	return -EINVAL;
 	//}
 
 	old_prog = xchg(&adapter->xdp_prog, prog);
 	for (i = 0; i < adapter->num_rx_queues; i++)
-		// CHECK: ring or queue ?
-		// xchg(&adapter->rx_ring[i]->xdp_prog, adapter->xdp_prog);
 		xchg(&adapter->rx_queue[i]->desc_ring.xdp_prog, adapter->xdp_prog);
 
 	if (old_prog)
