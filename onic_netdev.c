@@ -110,11 +110,11 @@ static void onic_rx_refill(struct onic_rx_queue *q)
 	onic_set_rx_head(priv->hw.qdma, q->qid, ring->next_to_use);
 }
 
-#define ONIC_PAD 16
-#define IXGBE_XDP_PASS 0
-#define IXGBE_XDP_CONSUMED 1
+#define ONIC_PAD 16 // NET_SKB_PAD + NET_IP_ALIGN;
+//#define IXGBE_XDP_PASS 0
+//#define IXGBE_XDP_CONSUMED 1
 
-static struct sk_buff *onic_run_xdp(struct onic_ring  *rx_ring,
+/*static struct sk_buff *onic_run_xdp(struct onic_ring  *rx_ring,
 				     struct xdp_buff *xdp)
 {
 	int result = IXGBE_XDP_PASS;
@@ -141,7 +141,7 @@ static struct sk_buff *onic_run_xdp(struct onic_ring  *rx_ring,
 	case XDP_TX:
 	//case XDP_ABORTED:
 	//	trace_xdp_exception(rx_ring->netdev, xdp_prog, act);
-		/* fallthrough -- handle aborts by dropping packet */
+		// fallthrough -- handle aborts by dropping packet //
 	case XDP_DROP:
 		result = IXGBE_XDP_CONSUMED;
 		break;
@@ -150,6 +150,8 @@ xdp_out:
 	rcu_read_unlock();
 	return ERR_PTR(-result);
 }
+*/
+
 static int onic_rx_poll(struct napi_struct *napi, int budget)
 {
 	struct onic_rx_queue *q =
@@ -164,10 +166,12 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	u8 *cmpl_stat_ptr;
 	u32 color_stat;
 	int work = 0;
-	int i; 
+	int i,rv;
+        unsigned int delta = 0;	
 	bool napi_cmpl_rval = 0;
 	bool flipped = 0;
 	bool debug = 0;
+	bool xdp_drop_flag=false;
 
 	for (i = 0; i < priv->num_tx_queues; i++)
 		onic_tx_clean(priv->tx_queue[i]);
@@ -224,42 +228,74 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		struct onic_rx_buffer *buf =
 			&q->buffer[desc_ring->next_to_clean];
 		struct sk_buff *skb;
-		struct xdp_buff xdp;
+		struct bpf_prog *xdp_prog;
 		int len = cmpl.pkt_len;
 		u8 *data;
 		/* maximum packet size is 1514, less than the page size */
 		data = (u8 *)(page_address(buf->pg) + buf->offset);
 
-		//XDP processing
-		if(1) {
+		//XDP processing (from virtio)
+		rcu_read_lock();
+		xdp_prog = READ_ONCE(desc_ring->xdp_prog);
+		if(xdp_prog) {
+			struct xdp_buff xdp;
+			void *orig_data;
+			u32 act;
+
 			xdp.data = page_address(buf->pg) +
 				buf->offset;
 			xdp.data_hard_start = xdp.data -
-				ONIC_PAD; //ixgbe_rx_offset(rx_ring);
+				ONIC_PAD; //ixgbe_rx_offset(rx_ring); // VIRTIO_XDP_HEADROOM 
 			xdp.data_end = xdp.data + len;
 
-			skb = onic_run_xdp(desc_ring, &xdp);
+			orig_data = xdp.data;
+			//skb = onic_run_xdp(desc_ring, &xdp);
+			act = bpf_prog_run_xdp(xdp_prog, &xdp);
+			//stats->xdp_packets++;
+			
+			switch (act) {
+				case XDP_PASS:
+					/* Recalculate length in case bpf program changed it */
+					delta = orig_data - xdp.data;
+					len = xdp.data_end - xdp.data;
+					break;
+				default:
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
+					bpf_warn_invalid_xdp_action(priv->pdev->dev,xdp_prog,act);
+#else
+					bpf_warn_invalid_xdp_action(act);
+#endif
+					fallthrough;
+				case XDP_ABORTED:
+					trace_xdp_exception(q->netdev, xdp_prog, act);
+					fallthrough;
+				case XDP_DROP:
+					//goto err_xdp;
+					//stats->xdp_drop++;
+					//stats->drops++;
+					//put_page(page);
+					xdp_drop_flag=true;
+			}
  		}
-		if (IS_ERR(skb)) {
-			priv->netdev_stats.rx_packets++;
-			priv->netdev_stats.rx_bytes += len;
-			//rx_buffer->pagecnt_bias++;
-		} 
-		/*skb = napi_alloc_skb(napi, len);
-		if (!skb) {
-			rv = -ENOMEM;
-			break;
+		rcu_read_unlock();
+
+		if (!xdp_drop_flag) {
+			//TODO  if delta !=0 ????
+			skb = napi_alloc_skb(napi, len);
+			if (!skb) {
+				rv = -ENOMEM;
+				break;
+			}
+			skb_put_data(skb, data, len);
+			skb->protocol = eth_type_trans(skb, q->netdev);
+			skb->ip_summed = CHECKSUM_NONE;
+			skb_record_rx_queue(skb, qid);
+			rv = napi_gro_receive(napi, skb);
+			if (rv < 0) {
+				netdev_err(q->netdev, "napi_gro_receive, err = %d", rv);
+				break;
+			}
 		}
-		skb_put_data(skb, data, len);
-		skb->protocol = eth_type_trans(skb, q->netdev);
-		skb->ip_summed = CHECKSUM_NONE;
-		skb_record_rx_queue(skb, qid);
-		rv = napi_gro_receive(napi, skb);
-		if (rv < 0) {
-			netdev_err(q->netdev, "napi_gro_receive, err = %d", rv);
-			break;
-		}
-		*/
 		priv->netdev_stats.rx_packets++;
 		priv->netdev_stats.rx_bytes += len;
 
@@ -327,7 +363,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				"c2h_cmpl(b) pkt_id %u, pkt_len %u, error %u, color %u",
 				cmpl.pkt_id, cmpl.pkt_len, cmpl.err,
 				cmpl.color);
-	}
+	}// end while
 
 	if (cmpl_ring->next_to_clean == cmpl_stat.pidx) {
 		if (debug)
