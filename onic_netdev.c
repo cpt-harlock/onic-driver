@@ -267,7 +267,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					desc_ring->xdp_tx++; 
 					delta = orig_data - xdp.data;
 					len = xdp.data_end - xdp.data;
-					pr_info("processed TX %d pkts\n",desc_ring->xdp_tx);
+					//pr_info("processed TX %d pkts\n",desc_ring->xdp_tx);
 					if (!onic_xmit_xdp_frame(q->netdev, xdp.data, len)) {
 						goto next;
 					}
