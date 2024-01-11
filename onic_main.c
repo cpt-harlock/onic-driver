@@ -35,7 +35,7 @@
 #undef CMS_SUPPORT    /* Need CMS IP in the design @320000 offset */
 
 #ifndef ONIC_VF
-#define DRV_STR "OpenNIC Linux Kernel Driver"
+#define DRV_STR "OpenNIC Linux Kernel Driver with XDP"
 char onic_drv_name[] = "onic";
 #else
 #define DRV_STR "OpenNIC Linux Kernel Driver (VF)"
@@ -161,11 +161,11 @@ static int onic_xdp_setup(struct net_device *dev, struct bpf_prog *prog)
 	return 0;
 }
 
-static u32 onic_xdp_query(struct net_device *dev)
-{
-	struct onic_private *adapter = netdev_priv(dev);
-	const struct bpf_prog *xdp_prog;
-	int i;
+//static u32 onic_xdp_query(struct net_device *dev)
+//{
+//	struct onic_private *adapter = netdev_priv(dev);
+//	const struct bpf_prog *xdp_prog;
+//	int i;
 
 	//pr_info("adapter = %p \n",adapter);
 	//pr_info("adapter name = %s \n",adapter->netdev->name);
@@ -176,8 +176,8 @@ static u32 onic_xdp_query(struct net_device *dev)
 	//	if (xdp_prog)
 	//		return xdp_prog->aux->id;
 	//}
-	return 0;
-}
+//	return 0;
+//}
 
 static int onic_xdp(struct net_device *dev, struct netdev_bpf *xdp)
 {
@@ -188,7 +188,7 @@ static int onic_xdp(struct net_device *dev, struct netdev_bpf *xdp)
 	case XDP_SETUP_PROG:
 		return onic_xdp_setup(dev, xdp->prog);
 	case XDP_QUERY_PROG:
-		xdp->prog_id = onic_xdp_query(dev);
+		xdp->prog_id = 0; //onic_xdp_query(dev);
 		return 0;
 	default:
 		return -EINVAL;

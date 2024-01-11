@@ -57,6 +57,7 @@ struct onic_ring {
 	u32 xdp_packets;
 	u32 xdp_drop;
 	u32 xdp_pass;
+	u32 xdp_tx;
 
 	u16 next_to_use;
 	u16 next_to_clean;

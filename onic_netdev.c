@@ -253,6 +253,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			orig_data = xdp.data;
 			act = bpf_prog_run_xdp(xdp_prog, &xdp);
 			desc_ring->xdp_packets++; 
+			//pr_info("processed %d pkts\n",desc_ring->xdp_packets);
 			
 			switch (act) {
 				case XDP_PASS:
@@ -261,6 +262,17 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					delta = orig_data - xdp.data;
 					len = xdp.data_end - xdp.data;
 					break;
+				case XDP_TX:
+					//check if delta !=0
+					desc_ring->xdp_tx++; 
+					delta = orig_data - xdp.data;
+					len = xdp.data_end - xdp.data;
+					pr_info("processed TX %d pkts\n",desc_ring->xdp_tx);
+					if (!onic_xmit_xdp_frame(q->netdev, xdp.data, len)) {
+						goto next;
+					}
+					trace_xdp_exception(q->netdev, xdp_prog, act);
+					goto xdp_drop_no_cnt; /* Drop on xmit failure */
 				default:
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
 					bpf_warn_invalid_xdp_action(q->netdev,xdp_prog,act);
@@ -276,6 +288,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					//TODO: check put_page
 					//put_page(page);
 					desc_ring->xdp_drop++; 
+xdp_drop_no_cnt:
 					xdp_drop_flag=true;
 					if (debug) {
 						pr_info("dropped %d pkts\n",desc_ring->xdp_drop);
@@ -306,6 +319,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				break;
 			}
 		}
+next:		
 		priv->netdev_stats.rx_packets++;
 		priv->netdev_stats.rx_bytes += len;
 
@@ -782,6 +796,64 @@ int onic_stop_netdev(struct net_device *dev)
 	for (qid = 0; qid < priv->num_rx_queues; ++qid)
 		onic_clear_rx_queue(priv, qid);
 
+	return 0;
+}
+
+netdev_tx_t onic_xmit_xdp_frame(struct net_device *dev, unsigned char* data, unsigned int len)
+{
+	struct onic_private *priv = netdev_priv(dev);
+	struct onic_tx_queue *q;
+	struct onic_ring *ring;
+	struct qdma_h2c_st_desc desc;
+	u16 qid = 0; //priv->num_tx_queues-1; //skb->queue_mapping;
+	dma_addr_t dma_addr;
+	u8 *desc_ptr;
+	//int rv;
+	bool debug = 0;
+
+	q = priv->tx_queue[qid];
+	ring = &q->ring;
+
+	onic_tx_clean(q);
+
+	//if (onic_ring_full(ring)) {
+	//	if (debug)
+	//		netdev_info(dev, "ring is full");
+	//	return NETDEV_TX_BUSY;
+	//}
+
+	/* minimum Ethernet packet length is 60 */
+	//rv = skb_put_padto(skb, ETH_ZLEN);
+
+	//if (rv < 0)
+	//	netdev_err(dev, "skb_put_padto failed, err = %d", rv);
+
+	dma_addr = dma_map_single(&priv->pdev->dev, data, len, DMA_TO_DEVICE);
+
+	if (unlikely(dma_mapping_error(&priv->pdev->dev, dma_addr))) {
+		//dev_kfree_skb(skb);
+		priv->netdev_stats.tx_dropped++;
+		priv->netdev_stats.tx_errors++;
+		return 0;
+	}
+
+	desc_ptr = ring->desc + QDMA_H2C_ST_DESC_SIZE * ring->next_to_use;
+	desc.len = len;
+	desc.src_addr = dma_addr;
+	desc.metadata = len;
+	qdma_pack_h2c_st_desc(desc_ptr, &desc);
+
+	q->buffer[ring->next_to_use].skb = NULL; 
+	q->buffer[ring->next_to_use].dma_addr = dma_addr;
+	q->buffer[ring->next_to_use].len = len;
+
+	priv->netdev_stats.tx_packets++;
+	priv->netdev_stats.tx_bytes += len;
+	
+	onic_ring_increment_head(ring);
+	wmb();
+	onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
+	
 	return 0;
 }
 
