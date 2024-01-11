@@ -22,7 +22,8 @@ endif
 
 srcdir = $(PWD)
 obj-m += onic.o
-BASE_OBJS := $(patsubst $(srcdir)/%.c,%.o,$(wildcard $(srcdir)/*.c $(srcdir)/*/*.c $(srcdir)/*/*/*.c))
+#BASE_OBJS := $(patsubst $(srcdir)/%.c,%.o,$(wildcard $(srcdir)/*.c $(srcdir)/*/*.c $(srcdir)/*/*/*.c))
+BASE_OBJS := $(patsubst $(srcdir)/%.c,%.o,$(wildcard $(srcdir)/*.c $(srcdir)/qdma_access/*.c $(srcdir)/hwmon/*.c))
 onic-objs = $(BASE_OBJS)
 #ccflags-y = -O3 -Wall -Werror -I$(srcdir)/qdma_access -I$(srcdir)/hwmon -I$(srcdir)
 ccflags-y = -O3 -Wall -I$(srcdir)/qdma_access -I$(srcdir)/hwmon -I$(srcdir)
