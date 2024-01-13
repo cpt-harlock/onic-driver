@@ -268,6 +268,9 @@ static void onic_get_ethtool_stats(struct net_device *netdev,
     struct onic_private *priv = netdev_priv(netdev);
     struct onic_hardware *hw = &priv->hw;
     struct pci_dev *pdev = priv->pdev;
+    struct onic_rx_queue *q = NULL;
+    struct onic_ring *desc_ring = NULL; 
+    int qid;
     int i;
     u16 func_id;
     u32 off;
@@ -288,7 +291,13 @@ static void onic_get_ethtool_stats(struct net_device *netdev,
         else off = onic_gstrings_stats[i].stat1_offset;
         data[i] = onic_read_reg(hw,off);
     }
-
+    
+    for (qid = 0; qid < priv->num_rx_queues; ++qid) {
+	q = priv->rx_queue[qid];
+        desc_ring = &q->desc_ring;
+    	netdev_info(netdev, "ethtool: onic queue %d: xdp pkt=%u, xdp pass=%u, xdp tx=%u, xdp drop=%u",
+		qid, desc_ring->xdp_packets, desc_ring->xdp_pass, desc_ring->xdp_tx,	desc_ring->xdp_drop); 
+    }
     return;
 }
 
