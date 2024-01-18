@@ -110,7 +110,8 @@ static void onic_rx_refill(struct onic_rx_queue *q)
 	onic_set_rx_head(priv->hw.qdma, q->qid, ring->next_to_use);
 }
 
-#define ONIC_PAD 16 // NET_SKB_PAD + NET_IP_ALIGN;
+#define METADATA_SIZE 4
+// NET_SKB_PAD + NET_IP_ALIGN;
 //#define IXGBE_XDP_PASS 0
 //#define IXGBE_XDP_CONSUMED 1
 
@@ -230,10 +231,10 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			&q->buffer[desc_ring->next_to_clean];
 		struct sk_buff *skb;
 		struct bpf_prog *xdp_prog;
-		int len = cmpl.pkt_len;
+		int len = cmpl.pkt_len- METADATA_SIZE;
 		u8 *data;
 		/* maximum packet size is 1514, less than the page size */
-		data = (u8 *)(page_address(buf->pg) + buf->offset);
+		data = (u8 *)(page_address(buf->pg) + buf->offset + METADATA_SIZE);
 
 		//XDP processing (from virtio)
 		rcu_read_lock();
@@ -244,10 +245,10 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			u32 act;
 
 			xdp.data = page_address(buf->pg) +
-				buf->offset;
+				buf->offset  + METADATA_SIZE;
 			//TODO: check HEADROOM_VALUE
-			xdp.data_hard_start = xdp.data -
-				ONIC_PAD; //ixgbe_rx_offset(rx_ring); // VIRTIO_XDP_HEADROOM 
+			xdp.data_hard_start = xdp.data - (XDP_PACKET_HEADROOM+METADATA_SIZE);
+			xdp.data_meta = xdp.data - METADATA_SIZE;
 			xdp.data_end = xdp.data + len;
 
 			orig_data = xdp.data;
@@ -408,17 +409,17 @@ next:
 			netdev_info(q->netdev, "onic_set_completion_tail to %u",cmpl_ring->next_to_clean);
 	} else if (cmpl_ring->next_to_clean == 0) {
 		napi_cmpl_rval = napi_complete_done(napi, work);
-		if (debug)
+		if (debug) {
 			netdev_info(
 				q->netdev,
 				"(qid %d) next_to_clean == 0, napi_complete work %u, budget %u, rval %s",
 				qid,work, budget,
 				napi_cmpl_rval ? "true" : "false");
-		if (debug)
 			netdev_info(q->netdev,
 				    "(qid %d) napi_complete work %u, budget %u, rval %s",
 				    qid, work, budget,
 				    napi_cmpl_rval ? "true" : "false");
+		}
 		if(napi_cmpl_rval) onic_set_completion_tail(priv->hw.qdma, qid,
 					 cmpl_ring->next_to_clean, 1);
 		if (debug)
@@ -426,19 +427,18 @@ next:
 	}
 
 out_of_budget:
-	if (debug)
+	if (debug) {
 		netdev_info(q->netdev, "rx_poll is done");
-	if (debug)
 		netdev_info(
 			q->netdev,
 			"(qid %d) rx_poll returning work %u, rx_packets %lld, rx_bytes %lld",
 			qid,work, priv->netdev_stats.rx_packets,
 			priv->netdev_stats.rx_bytes);
-	cmpl_ptr =
-		cmpl_ring->desc + QDMA_C2H_CMPL_SIZE * cmpl_ring->next_to_clean;
-	qdma_unpack_c2h_cmpl(&cmpl, cmpl_ptr);
+
+		cmpl_ptr =
+			cmpl_ring->desc + QDMA_C2H_CMPL_SIZE * cmpl_ring->next_to_clean;
+		qdma_unpack_c2h_cmpl(&cmpl, cmpl_ptr);
 	
-	if (debug) {
 		netdev_info(
 			q->netdev,
 			"qdma_read_reg: hw_cmpl_stat.cidx %u (%x), dsc.pidx 0x%x",
@@ -666,7 +666,7 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 		}
 
 		q->buffer[i].pg = pg;
-		q->buffer[i].offset = 0;
+		q->buffer[i].offset = XDP_PACKET_HEADROOM;  
 	}
 
 	/* map pages and initialize descriptors */
