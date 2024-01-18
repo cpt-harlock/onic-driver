@@ -16,6 +16,7 @@ all:
 	clang -O2 -g -Wall -target bpf -c xdp_pass.c -o xdp_pass.o
 	clang -O2 -g -Wall -target bpf -c xdp_tx.c -o xdp_tx.o
 	clang -O2 -g -Wall -target bpf -c xdp_drop_map.c -o xdp_drop_map.o
+	clang -O2 -g -Wall -target bpf -c xdp_drop_md.c -o xdp_drop_md.o
 
 install-gen:
 	sudo ip link set enp65s0 xdpgeneric obj xdp_drop.o sec xdp_prog
