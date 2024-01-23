@@ -319,12 +319,136 @@ static int onic_get_sset_count(struct net_device *netdev, int sset)
     return ONIC_STATS_LEN;
 }
 
+static u32 onic_get_rxfh_indir_size(struct net_device *dev)
+{
+	struct onic_private *priv = netdev_priv(dev);
+
+	return rounddown_pow_of_two(priv->num_rx_queues);
+}
+
+static u32 onic_get_rxfh_key_size(struct net_device *netdev)
+{
+	return ONIC_EN_RSS_KEY_SIZE;
+}
+
+static int onic_check_rxfh_func(struct net_device *dev, u8 hfunc)
+{
+	struct mlx4_en_priv *priv = netdev_priv(dev);
+
+	/* check if requested function is supported by the device */
+	// We only have Toeplitz hash function
+	if (hfunc == ETH_RSS_HASH_TOP) {
+		//if (!(priv->mdev->dev->caps.flags2 & MLX4_DEV_CAP_FLAG2_RSS_TOP))
+		//	return -EINVAL;
+		//if (!(dev->features & NETIF_F_RXHASH))
+		//	en_warn(priv, "Toeplitz hash function should be used in conjunction with RX hashing for optimal performance\n");
+		return 0;
+	} 
+	//else if (hfunc == ETH_RSS_HASH_XOR) {
+	//	if (!(priv->mdev->dev->caps.flags2 & MLX4_DEV_CAP_FLAG2_RSS_XOR))
+	//		return -EINVAL;
+	//	if (dev->features & NETIF_F_RXHASH)
+	//		en_warn(priv, "Enabling both XOR Hash function and RX Hashing can limit RPS functionality\n");
+	//	return 0;
+	//}
+
+	return -EINVAL;
+}
+
+static int onic_get_rxfh(struct net_device *dev, u32 *ring_index, u8 *key,
+		u8 *hfunc)
+{
+	struct onic_private *priv = netdev_priv(dev);
+	u32 n = onic_get_rxfh_indir_size(dev);
+	u32 i, rss_rings;
+
+	//rss_rings = priv->prof->rss_rings ?: n;
+	//rss_rings = rounddown_pow_of_two(rss_rings);
+
+	//for (i = 0; i < n; i++) {
+	//	if (!ring_index)
+	//		break;
+	//	ring_index[i] = i % rss_rings;
+	//}
+	//if (key)
+	//	memcpy(key, priv->rss_key, MLX4_EN_RSS_KEY_SIZE);
+	//if (hfunc)
+	//	*hfunc = priv->rss_hash_fn;
+	return 0;
+}
+
+static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index,
+			    const u8 *key, const u8 hfunc)
+{
+	//struct mlx4_en_priv *priv = netdev_priv(dev);
+	//u32 n = mlx4_en_get_rxfh_indir_size(dev);
+	//struct mlx4_en_dev *mdev = priv->mdev;
+	//int port_up = 0;
+	//int err = 0;
+	//int i;
+	//int rss_rings = 0;
+
+	///* Calculate RSS table size and make sure flows are spread evenly
+	// * between rings
+	// */
+	//for (i = 0; i < n; i++) {
+	//	if (!ring_index)
+	//		break;
+	//	if (i > 0 && !ring_index[i] && !rss_rings)
+	//		rss_rings = i;
+
+	//	if (ring_index[i] != (i % (rss_rings ?: n)))
+	//		return -EINVAL;
+	//}
+
+	//if (!rss_rings)
+	//	rss_rings = n;
+
+	///* RSS table size must be an order of 2 */
+	//if (!is_power_of_2(rss_rings))
+	//	return -EINVAL;
+
+	//if (hfunc != ETH_RSS_HASH_NO_CHANGE) {
+	//	err = mlx4_en_check_rxfh_func(dev, hfunc);
+	//	if (err)
+	//		return err;
+	//}
+
+	//mutex_lock(&mdev->state_lock);
+	//if (priv->port_up) {
+	//	port_up = 1;
+	//	mlx4_en_stop_port(dev, 1);
+	//}
+
+	//if (ring_index)
+	//	priv->prof->rss_rings = rss_rings;
+	//if (key)
+	//	memcpy(priv->rss_key, key, MLX4_EN_RSS_KEY_SIZE);
+	//if (hfunc !=  ETH_RSS_HASH_NO_CHANGE)
+	//	priv->rss_hash_fn = hfunc;
+
+	//if (port_up) {
+	//	err = mlx4_en_start_port(dev);
+	//	if (err)
+	//		en_err(priv, "Failed starting port\n");
+	//}
+
+	//mutex_unlock(&mdev->state_lock);
+	//return err;
+	return -EINVAL;
+}
+
 static const struct ethtool_ops onic_ethtool_ops = {
     .get_drvinfo       = onic_get_drvinfo,
     .get_link          = onic_get_link,
     .get_ethtool_stats = onic_get_ethtool_stats,
     .get_strings       = onic_get_strings,
     .get_sset_count    = onic_get_sset_count,
+    .get_rxfh_indir_size = onic_get_rxfh_indir_size,
+    .get_rxfh_key_size = onic_get_rxfh_key_size,
+    .get_rxfh = onic_get_rxfh,
+    .set_rxfh = onic_set_rxfh,
+
 };
 
 void onic_set_ethtool_ops(struct net_device *netdev)

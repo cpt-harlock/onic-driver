@@ -187,9 +187,9 @@ static int onic_xdp(struct net_device *dev, struct netdev_bpf *xdp)
 	switch (xdp->command) {
 	case XDP_SETUP_PROG:
 		return onic_xdp_setup(dev, xdp->prog);
-	case XDP_QUERY_PROG:
-		xdp->prog_id = 0; //onic_xdp_query(dev);
-		return 0;
+	//case XDP_QUERY_PROG:
+	//	xdp->prog_id = 0; //onic_xdp_query(dev);
+	//	return 0;
 	default:
 		return -EINVAL;
 	}
