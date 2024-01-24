@@ -175,6 +175,8 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	bool debug = 0;
 	bool xdp_drop_flag=false;
 
+	pr_info("Queue id: %u", qid);
+
 	for (i = 0; i < priv->num_tx_queues; i++)
 		onic_tx_clean(priv->tx_queue[i]);
 

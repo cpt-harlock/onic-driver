@@ -31,7 +31,7 @@ ccflags-y = -O3 -Wall -I$(srcdir)/qdma_access -I$(srcdir)/hwmon -I$(srcdir)
 KDIR ?= /lib/modules/$(shell uname -r)/build
 
 all:
-	make -C $(KDIR) M=$(PWD) modules
+	compiledb make -C $(KDIR) M=$(PWD) modules
 	
 clean:
 	make -C $(KDIR) M=$(PWD) clean
