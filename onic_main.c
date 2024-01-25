@@ -31,6 +31,7 @@
 #include "onic_lib.h"
 #include "onic_common.h"
 #include "onic_netdev.h"
+#include "onic_ioctl.h"
 
 #undef CMS_SUPPORT    /* Need CMS IP in the design @320000 offset */
 
@@ -205,6 +206,7 @@ static const struct net_device_ops onic_netdev_ops = {
 	.ndo_bpf= onic_xdp,
 };
 
+
 extern void onic_set_ethtool_ops(struct net_device *netdev);
 
 /**
@@ -331,6 +333,11 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
             xmc_init=1;
         }
 #endif
+
+	if (onic_create_chrdev() != 0) {
+		dev_err(&pdev->dev, "Failed to create chrdev");
+		goto clear_interrupt;
+	}
 
 	return 0;
 
