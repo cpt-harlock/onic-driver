@@ -61,6 +61,10 @@ extern void xocl_fini_xmc(void);
 extern struct onic_private *onic_priv;
 #endif
 
+
+
+struct onic_device_data device_data;
+
 static const struct pci_device_id onic_pci_tbl[] = {
 	/* Gen 3 PF */
 	/* PCIe lane width x1 */
@@ -334,7 +338,9 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
         }
 #endif
 
-	if (onic_create_chrdev() != 0) {
+	// set pointer to priv
+	device_data.priv = priv;
+	if (onic_create_chrdev(&device_data) != 0) {
 		dev_err(&pdev->dev, "Failed to create chrdev");
 		goto clear_interrupt;
 	}

@@ -33,6 +33,10 @@ static inline void onic_write_reg(struct onic_hardware *hw, u32 offset, u32 val)
 #define SHELL_END					0x400000 /* include CMS register space, 0x320000 to 0x330000 */
 #define SHELL_MAXLEN					(SHELL_END - SHELL_START)
 
+#define P250_OFFSET                                     0x100000
+#define P250_CONTROL_REG                                (P250_OFFSET + 0x0)
+
+
 /***** system config registers *****/
 #define SYSCFG_OFFSET					0x0
 
@@ -54,6 +58,7 @@ static inline void onic_write_reg(struct onic_hardware *hw, u32 offset, u32 val)
 #define     QDMA_FUNC_QCONF_NUMQ_MASK			GENMASK(15, 0)
 #define QDMA_FUNC_OFFSET_INDIR_TABLE(i, k)		((QDMA_FUNC_OFFSET(i)) + 0x400 + ((k) * 4))
 #define QDMA_FUNC_OFFSET_HASH_KEY(i, k)			((QDMA_FUNC_OFFSET(i)) + 0x600 + ((k) * 4))
+#define QDMA_FUNC_CONTROL_REG(i)                        ((QDMA_FUNC_OFFSET(i)) + 0x910)
 
 /***** CMAC subsystem registers *****/
 #define CMAC_SUBSYSTEM_0_OFFSET				0x8000

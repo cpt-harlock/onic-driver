@@ -19,7 +19,12 @@
 
 #include <linux/types.h>
 #include <linux/skbuff.h>
+#include <linux/cdev.h>
 
+struct onic_device_data {
+	struct onic_private *priv;
+	struct cdev cd;
+} ;
 /**
  * get_trailing_zeros - Get the number of trailing zeros
  * @x: input number

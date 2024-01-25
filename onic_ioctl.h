@@ -1,3 +1,4 @@
+#include "onic.h"
 #include <linux/ioctl.h>
 #include <linux/netdevice.h>
 
@@ -12,4 +13,4 @@ ssize_t onic_fs_write(struct file *, const char __user *, size_t, loff_t *);
 int onic_fs_open(struct inode *, struct file *);
 long onic_fs_ioctl(struct file *, unsigned int, unsigned long);
 int onic_fs_release(struct inode *, struct file *);
-int onic_create_chrdev(void);
+int onic_create_chrdev(struct onic_device_data*);

@@ -1,7 +1,12 @@
+#include "onic.h"
+#include "onic_common.h"
 #include <linux/fs.h>
 #include <linux/cdev.h>
-#include <onic_ioctl.h>
 #include <linux/version.h>
+#include <onic_ioctl.h>
+#include <onic_hardware.h>
+#include <onic_register.h>
+
 
 
 static struct file_operations fops =
@@ -19,7 +24,12 @@ static struct file_operations fops =
 */
 int onic_fs_open(struct inode *inode, struct file *file)
 {
+	struct onic_device_data *device_data = container_of(inode->i_cdev, struct onic_device_data, cd);
+	struct onic_private *priv = device_data->priv;
+	file->private_data = priv;
         pr_info("Device File Opened...!!!\n");
+	// set file private data to the device
+	
         return 0;
 }
 /*
@@ -49,14 +59,19 @@ ssize_t onic_fs_write(struct file *filp, const char __user *buf, size_t len, lof
 }
 long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
+	struct onic_private *priv = file->private_data;
 	pr_info("IOCTL function\n");
 	switch (cmd)
 	{
 	case ONIC_IOCTL_ENABLE:
 		pr_info("IOCTL ENABLE\n");
+		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 1);
+		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 1);
 		break;
 	case ONIC_IOCTL_DISABLE:
 		pr_info("IOCTL DISABLE\n");
+		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 0);
+		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 0);
 		break;
 	default:
 		pr_info("IOCTL default\n");
@@ -65,11 +80,11 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	return 0;
 }
 
+
 dev_t dev;
 static struct class *dev_class;
-static struct cdev onic_cdev;
 
-int onic_create_chrdev(void) {
+int onic_create_chrdev(struct onic_device_data* device_data) {
 	/*Allocating Major number*/
         if((alloc_chrdev_region(&dev, 0, 1, "onic_dev")) <0){
                 pr_err("Cannot allocate major number\n");
@@ -78,10 +93,10 @@ int onic_create_chrdev(void) {
         pr_info("Major = %d Minor = %d \n",MAJOR(dev), MINOR(dev));
  
         /*Creating cdev structure*/
-        cdev_init(&onic_cdev,&fops);
+        cdev_init(&(device_data->cd),&fops);
  
         /*Adding character device to the system*/
-        if((cdev_add(&onic_cdev,dev,1)) < 0){
+        if((cdev_add(&(device_data->cd),dev,1)) < 0){
             pr_err("Cannot add the device to the system\n");
             goto r_class;
         }
@@ -97,7 +112,7 @@ int onic_create_chrdev(void) {
         }
  
         /*Creating device*/
-        if(IS_ERR(device_create(dev_class,NULL,dev,NULL,"onic_device"))){
+        if(IS_ERR(device_create(dev_class,NULL,dev, NULL,"onic_device"))){
             pr_err("Cannot create the Device 1\n");
             goto r_device;
         }
