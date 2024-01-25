@@ -1,6 +1,7 @@
 #include <linux/fs.h>
 #include <linux/cdev.h>
 #include <onic_ioctl.h>
+#include <linux/version.h>
 
 
 static struct file_operations fops =
@@ -86,7 +87,11 @@ int onic_create_chrdev(void) {
         }
  
         /*Creating struct class*/
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,0,0)
         if(IS_ERR(dev_class = class_create("onic_class"))){
+#else
+        if(IS_ERR(dev_class = class_create(THIS_MODULE, "onic_class"))){
+#endif
             pr_err("Cannot create the struct class\n");
             goto r_class;
         }
