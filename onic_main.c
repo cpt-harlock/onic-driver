@@ -64,21 +64,6 @@ extern void xocl_fini_xmc(void);
 extern struct onic_private *onic_priv;
 #endif
 
-__bpf_kfunc int onic_sum(int a, int b)
-{
-	return a + b;
-}
-
-BTF_SET8_START(bpf_task_set)
-BTF_ID_FLAGS(func, onic_sum)
-BTF_SET8_END(bpf_task_set)
-
-
-static const struct btf_kfunc_id_set bpf_task_kfunc_set = {
-	.owner = THIS_MODULE,
-	.set = &bpf_task_set,
-};
-
 struct onic_device_data device_data;
 
 static const struct pci_device_id onic_pci_tbl[] = {
