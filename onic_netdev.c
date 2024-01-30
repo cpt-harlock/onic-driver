@@ -233,10 +233,16 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			&q->buffer[desc_ring->next_to_clean];
 		struct sk_buff *skb;
 		struct bpf_prog *xdp_prog;
-		int len = cmpl.pkt_len- METADATA_SIZE;
+		int len;
 		u8 *data;
-		/* maximum packet size is 1514, less than the page size */
-		data = (u8 *)(page_address(buf->pg) + buf->offset + METADATA_SIZE);
+		if (priv->metadata_en) {
+			len = cmpl.pkt_len- METADATA_SIZE;
+			data = (u8 *)(page_address(buf->pg) + buf->offset + METADATA_SIZE);
+		}
+		else {
+			len = cmpl.pkt_len;
+			data = (u8 *)(page_address(buf->pg) + buf->offset);
+		}
 
 		//XDP processing (from virtio)
 		rcu_read_lock();
@@ -245,12 +251,19 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			struct xdp_buff xdp;
 			void *orig_data;
 			u32 act;
+			int metadata;
+
+			if (priv->metadata_en) {
+				metadata = METADATA_SIZE;
+			} else {
+				metadata = 0;
+			}
 
 			xdp.data = page_address(buf->pg) +
-				buf->offset  + METADATA_SIZE;
+				buf->offset  + metadata;
 			//TODO: check HEADROOM_VALUE
-			xdp.data_hard_start = xdp.data - (XDP_PACKET_HEADROOM+METADATA_SIZE);
-			xdp.data_meta = xdp.data - METADATA_SIZE;
+			xdp.data_hard_start = xdp.data - (XDP_PACKET_HEADROOM+metadata);
+			xdp.data_meta = xdp.data - metadata;
 			xdp.data_end = xdp.data + len;
 
 			orig_data = xdp.data;

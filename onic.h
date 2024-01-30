@@ -120,6 +120,7 @@ struct onic_private {
 	struct onic_rx_queue *rx_queue[ONIC_MAX_QUEUES];
 
 	struct onic_hardware hw;
+	bool metadata_en;
 };
 
 #endif
