@@ -192,9 +192,6 @@ static int onic_xdp(struct net_device *dev, struct netdev_bpf *xdp)
 	switch (xdp->command) {
 	case XDP_SETUP_PROG:
 		return onic_xdp_setup(dev, xdp->prog);
-	//case XDP_QUERY_PROG:
-	//	xdp->prog_id = 0; //onic_xdp_query(dev);
-	//	return 0;
 	default:
 		return -EINVAL;
 	}
@@ -394,6 +391,7 @@ static void onic_remove(struct pci_dev *pdev)
             xmc_remove=1;
         }
 #endif
+	onic_remove_chrdev(&device_data);
 }
 
 /* static const struct pci_error_handlers qdma_err_handler = { */

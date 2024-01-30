@@ -125,3 +125,12 @@ r_class:
         unregister_chrdev_region(dev,1);
         return -1;
 }
+
+int onic_remove_chrdev(struct onic_device_data* device_data) {
+	device_destroy(dev_class,dev);
+	class_destroy(dev_class);
+	cdev_del(&(device_data->cd));
+	unregister_chrdev_region(dev, 1);
+	pr_info("Device Driver Remove...Done!!!\n");
+	return 0;
+}

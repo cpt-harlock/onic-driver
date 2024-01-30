@@ -14,3 +14,4 @@ int onic_fs_open(struct inode *, struct file *);
 long onic_fs_ioctl(struct file *, unsigned int, unsigned long);
 int onic_fs_release(struct inode *, struct file *);
 int onic_create_chrdev(struct onic_device_data*);
+int onic_remove_chrdev(struct onic_device_data*);
