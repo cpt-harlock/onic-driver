@@ -24,6 +24,8 @@
 #include <linux/moduleparam.h>
 #include <linux/bpf.h>
 #include <linux/bpf_trace.h>
+#include <linux/btf.h>
+#include <linux/btf_ids.h>
 #include <linux/atomic.h>
 #include <linux/version.h>
 
@@ -62,7 +64,20 @@ extern void xocl_fini_xmc(void);
 extern struct onic_private *onic_priv;
 #endif
 
+__bpf_kfunc int onic_sum(int a, int b)
+{
+	return a + b;
+}
 
+BTF_SET8_START(bpf_task_set)
+BTF_ID_FLAGS(func, onic_sum)
+BTF_SET8_END(bpf_task_set)
+
+
+static const struct btf_kfunc_id_set bpf_task_kfunc_set = {
+	.owner = THIS_MODULE,
+	.set = &bpf_task_set,
+};
 
 struct onic_device_data device_data;
 
@@ -347,8 +362,8 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 		dev_err(&pdev->dev, "Failed to create chrdev");
 		goto clear_interrupt;
 	}
-
-	return 0;
+	return register_btf_kfunc_id_set(BPF_PROG_TYPE_XDP, &bpf_task_kfunc_set); 
+	//return 0;
 
 clear_interrupt:
 	onic_clear_interrupt(priv);
@@ -412,6 +427,13 @@ static void onic_remove(struct pci_dev *pdev)
 /* #endif */
 /* }; */
 
+
+//__bpf_kfunc int bpf_wrapper_onic_sum(int a, int b)
+//{
+//	return onic_sum(a, b);
+//}
+
+
 static struct pci_driver pci_driver = {
 	.name = onic_drv_name,
 	.id_table = onic_pci_tbl,
@@ -429,6 +451,7 @@ static void __exit onic_exit_module(void)
 {
 	pci_unregister_driver(&pci_driver);
 }
+
 
 module_init(onic_init_module);
 module_exit(onic_exit_module);
