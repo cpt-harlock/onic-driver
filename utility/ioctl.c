@@ -9,10 +9,22 @@
 #define ONIC_IOCTL_DISABLE _IO(ONIC_IOCTL_MAGIC, 1)
 
 int main(int argc, char* argv[]) {
-	if (argc != 2) {
-		printf("Usage: %s <device>\n", argv[0]);
+	if (argc != 3) {
+		printf("Usage: %s <device> <command>\n", argv[0]);
 		exit(1);
 	}
 	int fd = open(argv[1], O_RDWR);
-	ioctl(fd, ONIC_IOCTL_ENABLE);
+	int command = atoi(argv[2]);
+	switch (command) {
+		case 0:
+			ioctl(fd, ONIC_IOCTL_DISABLE);
+			break;
+		case 1:
+			ioctl(fd, ONIC_IOCTL_ENABLE);
+			break;
+		default:
+			printf("Invalid command\n");
+			exit(1);
+	}
+	return 0;
 }

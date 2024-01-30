@@ -30,6 +30,9 @@ ccflags-y = -O3 -Wall -I$(srcdir)/qdma_access -I$(srcdir)/hwmon -I$(srcdir)
 
 KDIR ?= /lib/modules/$(shell uname -r)/build
 
+utility: ./utility/ioctl.c
+	gcc ./utility/ioctl.c -o ./utility/ioctl
+
 all:
 	compiledb make -C $(KDIR) M=$(PWD) modules
 	
