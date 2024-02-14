@@ -342,13 +342,13 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 #endif
 
 	// set pointer to priv
-	device_data.priv = priv;
-	if (onic_create_chrdev(&device_data) != 0) {
-		dev_err(&pdev->dev, "Failed to create chrdev");
-		goto clear_interrupt;
-	}
-	return register_btf_kfunc_id_set(BPF_PROG_TYPE_XDP, &bpf_task_kfunc_set); 
-	//return 0;
+	//device_data.priv = priv;
+	//if (onic_create_chrdev(&device_data) != 0) {
+	//	dev_err(&pdev->dev, "Failed to create chrdev");
+	//	goto clear_interrupt;
+	//}
+	//return register_btf_kfunc_id_set(BPF_PROG_TYPE_XDP, &bpf_task_kfunc_set); 
+	return 0;
 
 clear_interrupt:
 	onic_clear_interrupt(priv);

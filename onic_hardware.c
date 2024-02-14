@@ -233,7 +233,7 @@ int onic_init_hardware(struct onic_private *priv)
 	u8 master_pf = test_bit(ONIC_FLAG_MASTER_PF, priv->flags);
 	int i, rv;
 
-    priv->hw.RS_FEC = priv->RS_FEC;
+	priv->hw.RS_FEC = priv->RS_FEC;
 
 	/* shell registers uses BAR-2 */
 	hw->addr = pci_iomap_range(pdev, 2, SHELL_START, SHELL_MAXLEN);
@@ -245,6 +245,7 @@ int onic_init_hardware(struct onic_private *priv)
 	if (!qdev)
 		return -ENOMEM;
 
+    	hw->qdma = (unsigned long)qdev;
 	func_id = PCI_FUNC(pdev->devfn);
 	qbase = func_id * ONIC_MAX_QUEUES;
 	qmax = max(priv->num_tx_queues, priv->num_rx_queues);
@@ -276,7 +277,6 @@ int onic_init_hardware(struct onic_private *priv)
 	if (master_pf)
 		onic_qdma_init_csr(qdev);
 
-    hw->qdma = (unsigned long)qdev;
 
 	/* get the number of CMAC instances */
 	for (i = 0; i < ONIC_MAX_CMACS; ++i) {
