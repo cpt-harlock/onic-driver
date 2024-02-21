@@ -14,6 +14,10 @@ int main(int argc, char* argv[]) {
 		exit(1);
 	}
 	int fd = open(argv[1], O_RDWR);
+	if (fd < 0) {
+		perror("open");
+		exit(1);
+	}
 	int command = atoi(argv[2]);
 	switch (command) {
 		case 0:

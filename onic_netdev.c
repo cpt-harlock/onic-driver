@@ -175,7 +175,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	bool debug = 0;
 	bool xdp_drop_flag=false;
 
-	pr_info("Queue id: %u", qid);
+	//pr_info("Queue id: %u", qid);
 
 	for (i = 0; i < priv->num_tx_queues; i++)
 		onic_tx_clean(priv->tx_queue[i]);
@@ -578,6 +578,7 @@ static void onic_clear_rx_queue(struct onic_private *priv, u16 qid)
 	struct onic_ring *ring;
 	u32 size;
 	int real_count;
+	int i;
 
 	if (!q)
 		return;
@@ -593,6 +594,11 @@ static void onic_clear_rx_queue(struct onic_private *priv, u16 qid)
 	size = ALIGN(size, PAGE_SIZE);
 	ring->xdp_prog = NULL;
 
+	for (i = 0; i < real_count; ++i) {
+		if( q->buffer[i].pg)
+		       __free_page(q->buffer[i].pg);	
+	}
+
 	if (ring->desc)
 		dma_free_coherent(&priv->pdev->dev, size, ring->desc,
 				  ring->dma_addr);
@@ -606,6 +612,8 @@ static void onic_clear_rx_queue(struct onic_private *priv, u16 qid)
 	if (ring->desc)
 		dma_free_coherent(&priv->pdev->dev, size, ring->desc,
 				  ring->dma_addr);
+
+
 
 	kfree(q->buffer);
 	kfree(q);

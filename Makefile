@@ -20,19 +20,21 @@ else
 KERNEL_VERS = $(shell uname -r)
 endif
 
+ONIC_MAX_QUEUES ?= 1
+
 srcdir = $(PWD)
 obj-m += onic.o
 #BASE_OBJS := $(patsubst $(srcdir)/%.c,%.o,$(wildcard $(srcdir)/*.c $(srcdir)/*/*.c $(srcdir)/*/*/*.c))
 BASE_OBJS := $(patsubst $(srcdir)/%.c,%.o,$(wildcard $(srcdir)/*.c $(srcdir)/qdma_access/*.c $(srcdir)/hwmon/*.c))
 onic-objs = $(BASE_OBJS)
 #ccflags-y = -O3 -Wall -Werror -I$(srcdir)/qdma_access -I$(srcdir)/hwmon -I$(srcdir)
-ccflags-y = -O3 -Wall -I$(srcdir)/qdma_access -I$(srcdir)/hwmon -I$(srcdir)
+ccflags-y = -O3 -Wall -I$(srcdir)/qdma_access -I$(srcdir)/hwmon -I$(srcdir) -DONIC_MAX_QUEUES=$(ONIC_MAX_QUEUES)
 
 KDIR ?= /lib/modules/$(shell uname -r)/build
 
 
 all:
-	make -C $(KDIR) M=$(PWD) modules
+	compiledb make -C $(KDIR) M=$(PWD) modules
 	
 clean:
 	make -C $(KDIR) M=$(PWD) clean
