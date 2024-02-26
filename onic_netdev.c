@@ -286,6 +286,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					len = xdp.data_end - xdp.data;
 					//pr_info("processed TX %d pkts\n",desc_ring->xdp_tx);
 					if (!onic_xmit_xdp_frame(q->netdev, xdp.data, len)) {
+						rcu_read_unlock();
 						goto next;
 					}
 					trace_xdp_exception(q->netdev, xdp_prog, act);
