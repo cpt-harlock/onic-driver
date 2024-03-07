@@ -21,7 +21,7 @@
 #include <linux/cpumask.h>
 
 #include "onic_hardware.h"
-#define ONIC_EN_RSS_KEY_SIZE            320
+#define ONIC_EN_RSS_KEY_SIZE            160
 
 #ifndef ONIC_MAX_QUEUES
 #define ONIC_MAX_QUEUES			64

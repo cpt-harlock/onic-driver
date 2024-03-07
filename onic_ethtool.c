@@ -363,16 +363,20 @@ static int onic_get_rxfh(struct net_device *dev, u32 *ring_index, u8 *key,
 	struct onic_private *priv = netdev_priv(dev);
 	u32 n = onic_get_rxfh_indir_size(dev);
 	u32 i, rss_rings;
+	u32 base_address = 0x1400;
 
 	if (ring_index) {
 		for (i = 0; i < n; ++i)
-			//TODO: read from hardware
-			ring_index[i] = i % n;
+			ring_index[i] = onic_read_reg(&priv->hw, base_address + i * 4);
 	}
 
-	if (key)
-		//TODO: read from hardware
-		memcpy(key, "0xDEADBEAF", 10);
+	if (key) {
+		base_address = 0x1600;
+		for (i = 0; i < ONIC_EN_RSS_KEY_SIZE/4; i++) {
+			u32 val = onic_read_reg(&priv->hw, base_address + i);
+			memcpy(&key[i*4],&val, 4);
+		}
+	}
 
 	if (hfunc)
 		*hfunc = 0;
@@ -441,7 +445,9 @@ static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index,
 	return -EINVAL;
 }
 
-int onic_get_rxnfc(struct net_device *, struct ethtool_rxnfc *, u32 *rule_locs) {
+int onic_get_rxnfc(struct net_device *dev, struct ethtool_rxnfc *info, u32 *rule_locs) {
+	struct onic_private *priv = netdev_priv(dev);
+	info->data = priv->num_rx_queues;
 	return 0;
 }
 

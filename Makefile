@@ -53,6 +53,6 @@ uninstall:
 
 build_utility: 
 	make -C $(srcdir)/utility
-#kprobe:
+kprobe: 
 	#clang -O2 -g -target bpf -I/usr/src/linux-hwe-6.5-headers-6.5.0-18/arch/x86/include/uapi -c kprobe.bpf.c -o kprobe.bpf.o
-#	clang -O2 -g -target bpf  -c kprobe.bpf.c -o kprobe.bpf.o
+	make -C $(srcdir)/kprobe
