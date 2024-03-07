@@ -266,6 +266,9 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 
 	netdev = alloc_etherdev_mq(sizeof(struct onic_private),
 				   ONIC_MAX_QUEUES);
+	printk("alloc_etherdev_mq max queues: %d\n", ONIC_MAX_QUEUES);
+	printk("netdev->num_tx_queues: %d\n", netdev->num_tx_queues);
+	printk("netdev->num_rx_queues: %d\n", netdev->num_rx_queues);
 	if (!netdev) {
 		dev_err(&pdev->dev, "alloc_etherdev_mq failed");
 		rv = -ENOMEM;
@@ -301,6 +304,8 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 	spin_lock_init(&priv->tx_lock);
 	spin_lock_init(&priv->rx_lock);
 
+	// queueu is set to the minimum of the number of queues supported by the device and the number of queues requested by the user
+	// max number of interrupts available is 8
 	rv = onic_init_capacity(priv);
 	if (rv < 0) {
 		dev_err(&pdev->dev, "onic_init_capacity, err = %d", rv);

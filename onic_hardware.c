@@ -249,15 +249,18 @@ int onic_init_hardware(struct onic_private *priv)
 	func_id = PCI_FUNC(pdev->devfn);
 	qbase = func_id * ONIC_MAX_QUEUES;
 	qmax = max(priv->num_tx_queues, priv->num_rx_queues);
+	printk("qbase=%d qmax=%d\n", qbase, qmax);
 
 	/* initialize QDMA function map context */
 	memset(&fmap_ctxt, 0, sizeof(struct qdma_fmap_ctxt));
 	fmap_ctxt.qbase = qbase;
 	fmap_ctxt.qmax = qmax;
 	rv = qdma_clear_fmap_ctxt(qdev);
+	printk("qdma_clear_fmap_ctxt rv=%d\n", rv);
 	if (rv < 0)
 		goto clear_hardware;
 	rv = qdma_write_fmap_ctxt(qdev, &fmap_ctxt);
+	printk("qdma_write_fmap_ctxt rv=%d\n", rv);
 	if (rv < 0)
 		goto clear_hardware;
 

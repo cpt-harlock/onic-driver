@@ -229,6 +229,7 @@ static const struct onic_stats onic_gstrings_stats[] = {
 static void onic_get_drvinfo(struct net_device *netdev,
 			     struct ethtool_drvinfo *drvinfo)
 {
+	printk("onic_get_drvinfo\n");
 	struct onic_private *priv = netdev_priv(netdev);
 
 	strlcpy(drvinfo->driver, onic_drv_name, sizeof(drvinfo->driver));
@@ -358,22 +359,24 @@ static int onic_check_rxfh_func(struct net_device *dev, u8 hfunc)
 static int onic_get_rxfh(struct net_device *dev, u32 *ring_index, u8 *key,
 		u8 *hfunc)
 {
+	printk("onic_get_rxfh\n");
 	struct onic_private *priv = netdev_priv(dev);
 	u32 n = onic_get_rxfh_indir_size(dev);
 	u32 i, rss_rings;
 
-	//rss_rings = priv->prof->rss_rings ?: n;
-	//rss_rings = rounddown_pow_of_two(rss_rings);
+	if (ring_index) {
+		for (i = 0; i < n; ++i)
+			//TODO: read from hardware
+			ring_index[i] = i % n;
+	}
 
-	//for (i = 0; i < n; i++) {
-	//	if (!ring_index)
-	//		break;
-	//	ring_index[i] = i % rss_rings;
-	//}
-	//if (key)
-	//	memcpy(key, priv->rss_key, MLX4_EN_RSS_KEY_SIZE);
-	//if (hfunc)
-	//	*hfunc = priv->rss_hash_fn;
+	if (key)
+		//TODO: read from hardware
+		memcpy(key, "0xDEADBEAF", 10);
+
+	if (hfunc)
+		*hfunc = 0;
+
 	return 0;
 }
 
@@ -438,6 +441,10 @@ static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index,
 	return -EINVAL;
 }
 
+int onic_get_rxnfc(struct net_device *, struct ethtool_rxnfc *, u32 *rule_locs) {
+	return 0;
+}
+
 static const struct ethtool_ops onic_ethtool_ops = {
     .get_drvinfo       = onic_get_drvinfo,
     .get_link          = onic_get_link,
@@ -448,6 +455,7 @@ static const struct ethtool_ops onic_ethtool_ops = {
     .get_rxfh_key_size = onic_get_rxfh_key_size,
     .get_rxfh = onic_get_rxfh,
     .set_rxfh = onic_set_rxfh,
+    .get_rxnfc = onic_get_rxnfc,
 
 };
 

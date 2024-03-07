@@ -55,7 +55,7 @@ union qdma_ctxt_cmd {
 };
 
 /* context programming */
-#define QDMA_CTXT_PROG_TIMEOUT_US             (500*1000) /* 500ms */
+#define QDMA_CTXT_PROG_TIMEOUT_US             (2000*1000) /* 500ms */
 #define QDMA_CTXT_PROG_POLL_INTERVAL_US       100        /* 100us */
 #define QDMA_CTXT_PROG_NUM_DATA_REGS          8
 

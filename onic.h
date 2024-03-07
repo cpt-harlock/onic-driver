@@ -24,7 +24,7 @@
 #define ONIC_EN_RSS_KEY_SIZE            320
 
 #ifndef ONIC_MAX_QUEUES
-#define ONIC_MAX_QUEUES			8
+#define ONIC_MAX_QUEUES			64
 #endif
 
 /* state bits */
