@@ -270,4 +270,7 @@ static inline void onic_write_reg(struct onic_hardware *hw, u32 offset, u32 val)
 #define CMAC_ADPT_OFFSET_RX_PKT_DROP(i)			(CMAC_ADPT_OFFSET(i) + 0x14)
 #define CMAC_ADPT_OFFSET_RX_PKT_ERROR(i)		(CMAC_ADPT_OFFSET(i) + 0x18)
 
+/* INDIRECTION TABLE */
+#define INDIRECTION_TABLE_BASE_ADDR			0x1400
+#define INDIRECTION_TABLE_SIZE				0x200
 #endif

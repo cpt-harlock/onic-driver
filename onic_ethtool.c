@@ -322,9 +322,10 @@ static int onic_get_sset_count(struct net_device *netdev, int sset)
 
 static u32 onic_get_rxfh_indir_size(struct net_device *dev)
 {
-	struct onic_private *priv = netdev_priv(dev);
+	//struct onic_private *priv = netdev_priv(dev);
 
-	return rounddown_pow_of_two(priv->num_rx_queues);
+	//return rounddown_pow_of_two(priv->num_rx_queues);
+	return INDIRECTION_TABLE_SIZE;
 }
 
 static u32 onic_get_rxfh_key_size(struct net_device *netdev)
@@ -362,24 +363,24 @@ static int onic_get_rxfh(struct net_device *dev, u32 *ring_index, u8 *key,
 	printk("onic_get_rxfh\n");
 	struct onic_private *priv = netdev_priv(dev);
 	u32 n = onic_get_rxfh_indir_size(dev);
-	u32 i, rss_rings;
-	u32 base_address = 0x1400;
+	u32 i;
+	u32 base_address = INDIRECTION_TABLE_BASE_ADDR;
 
 	if (ring_index) {
-		for (i = 0; i < n; ++i)
-			ring_index[i] = onic_read_reg(&priv->hw, base_address + i * 4);
+		for (i = 0; i < n/4; i++)
+			ring_index[i] = 0xFFFF & onic_read_reg(&priv->hw, base_address + i * 4);
 	}
 
 	if (key) {
 		base_address = 0x1600;
 		for (i = 0; i < ONIC_EN_RSS_KEY_SIZE/4; i++) {
-			u32 val = onic_read_reg(&priv->hw, base_address + i);
+			u32 val = onic_read_reg(&priv->hw, base_address + i*4);
 			memcpy(&key[i*4],&val, 4);
 		}
 	}
 
 	if (hfunc)
-		*hfunc = 0;
+		*hfunc = ETH_RSS_HASH_TOP;
 
 	return 0;
 }
@@ -387,62 +388,31 @@ static int onic_get_rxfh(struct net_device *dev, u32 *ring_index, u8 *key,
 static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index,
 			    const u8 *key, const u8 hfunc)
 {
-	//struct mlx4_en_priv *priv = netdev_priv(dev);
-	//u32 n = mlx4_en_get_rxfh_indir_size(dev);
-	//struct mlx4_en_dev *mdev = priv->mdev;
-	//int port_up = 0;
-	//int err = 0;
-	//int i;
-	//int rss_rings = 0;
 
+	struct onic_private *priv = netdev_priv(dev);
+	int n = onic_get_rxfh_indir_size(dev);
 	///* Calculate RSS table size and make sure flows are spread evenly
 	// * between rings
 	// */
-	//for (i = 0; i < n; i++) {
-	//	if (!ring_index)
-	//		break;
-	//	if (i > 0 && !ring_index[i] && !rss_rings)
-	//		rss_rings = i;
+	// Check that we have a valid ring index
+	if (!ring_index)
+		return -EINVAL;
+	for (int i = 0; i < n/4; i++) {
+		// Check that the ring index is within the number of rx queues
+		if (ring_index[i] >= priv->num_rx_queues)
+			return -EINVAL;
+		onic_write_reg(&priv->hw, INDIRECTION_TABLE_BASE_ADDR + i * 4, ring_index[i]);
+	}
 
-	//	if (ring_index[i] != (i % (rss_rings ?: n)))
-	//		return -EINVAL;
-	//}
-
-	//if (!rss_rings)
-	//	rss_rings = n;
-
-	///* RSS table size must be an order of 2 */
-	//if (!is_power_of_2(rss_rings))
-	//	return -EINVAL;
-
-	//if (hfunc != ETH_RSS_HASH_NO_CHANGE) {
-	//	err = mlx4_en_check_rxfh_func(dev, hfunc);
-	//	if (err)
-	//		return err;
-	//}
-
-	//mutex_lock(&mdev->state_lock);
-	//if (priv->port_up) {
-	//	port_up = 1;
-	//	mlx4_en_stop_port(dev, 1);
-	//}
-
-	//if (ring_index)
-	//	priv->prof->rss_rings = rss_rings;
-	//if (key)
-	//	memcpy(priv->rss_key, key, MLX4_EN_RSS_KEY_SIZE);
-	//if (hfunc !=  ETH_RSS_HASH_NO_CHANGE)
-	//	priv->rss_hash_fn = hfunc;
-
-	//if (port_up) {
-	//	err = mlx4_en_start_port(dev);
-	//	if (err)
-	//		en_err(priv, "Failed starting port\n");
-	//}
-
-	//mutex_unlock(&mdev->state_lock);
-	//return err;
-	return -EINVAL;
+	if (!key)
+		return -EINVAL;
+	for (int i = 0; i < ONIC_EN_RSS_KEY_SIZE/4; i++) {
+		u32 val;
+		memcpy(&val, &key[i*4], 4);
+		onic_write_reg(&priv->hw, 0x1600 + i*4, val);
+	}
+	// Cannot change hash function
+	return 0;
 }
 
 int onic_get_rxnfc(struct net_device *dev, struct ethtool_rxnfc *info, u32 *rule_locs) {
