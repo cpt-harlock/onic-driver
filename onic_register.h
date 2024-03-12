@@ -272,5 +272,5 @@ static inline void onic_write_reg(struct onic_hardware *hw, u32 offset, u32 val)
 
 /* INDIRECTION TABLE */
 #define INDIRECTION_TABLE_BASE_ADDR			0x1400
-#define INDIRECTION_TABLE_SIZE				0x200
+#define INDIRECTION_TABLE_SIZE				0x80
 #endif

@@ -325,11 +325,13 @@ static u32 onic_get_rxfh_indir_size(struct net_device *dev)
 	//struct onic_private *priv = netdev_priv(dev);
 
 	//return rounddown_pow_of_two(priv->num_rx_queues);
+	printk("onic_get_rxfh_indir_size\n");
 	return INDIRECTION_TABLE_SIZE;
 }
 
 static u32 onic_get_rxfh_key_size(struct net_device *netdev)
 {
+	printk("onic_get_rxfh_key_size\n");
 	return ONIC_EN_RSS_KEY_SIZE;
 }
 
@@ -337,6 +339,7 @@ static int onic_check_rxfh_func(struct net_device *dev, u8 hfunc)
 {
 	struct mlx4_en_priv *priv = netdev_priv(dev);
 
+	printk("onic_check_rxfh_func\n");
 	/* check if requested function is supported by the device */
 	// We only have Toeplitz hash function
 	if (hfunc == ETH_RSS_HASH_TOP) {
@@ -344,6 +347,8 @@ static int onic_check_rxfh_func(struct net_device *dev, u8 hfunc)
 		//	return -EINVAL;
 		//if (!(dev->features & NETIF_F_RXHASH))
 		//	en_warn(priv, "Toeplitz hash function should be used in conjunction with RX hashing for optimal performance\n");
+		printk("hfunc: %u\n", hfunc);
+		printk("onic_check_rxfh_func: return 0\n");
 		return 0;
 	} 
 	//else if (hfunc == ETH_RSS_HASH_XOR) {
@@ -353,7 +358,7 @@ static int onic_check_rxfh_func(struct net_device *dev, u8 hfunc)
 	//		en_warn(priv, "Enabling both XOR Hash function and RX Hashing can limit RPS functionality\n");
 	//	return 0;
 	//}
-
+	printk("onic_check_rxfh_func: return -EINVAL\n");
 	return -EINVAL;
 }
 
@@ -361,26 +366,34 @@ static int onic_get_rxfh(struct net_device *dev, u32 *ring_index, u8 *key,
 		u8 *hfunc)
 {
 	printk("onic_get_rxfh\n");
+	printk("ring_index: %p, key: %p, hfunc: %p\n", ring_index, key, hfunc);
 	struct onic_private *priv = netdev_priv(dev);
 	u32 n = onic_get_rxfh_indir_size(dev);
 	u32 i;
 	u32 base_address = INDIRECTION_TABLE_BASE_ADDR;
 
 	if (ring_index) {
-		for (i = 0; i < n/4; i++)
+		printk("ring_index\n");
+		for (i = 0; i < n; i++) {
 			ring_index[i] = 0xFFFF & onic_read_reg(&priv->hw, base_address + i * 4);
+			printk("offset: %x, val: %x\n", base_address + i * 4, ring_index[i]);
+		}
 	}
 
 	if (key) {
 		base_address = 0x1600;
+		printk("key\n");
 		for (i = 0; i < ONIC_EN_RSS_KEY_SIZE/4; i++) {
 			u32 val = onic_read_reg(&priv->hw, base_address + i*4);
 			memcpy(&key[i*4],&val, 4);
+			printk("offset: %x, val: %x\n", base_address + i*4, val);
 		}
 	}
 
 	if (hfunc)
 		*hfunc = ETH_RSS_HASH_TOP;
+
+	printk("onic_get_rxfh: return 0\n");
 
 	return 0;
 }
@@ -389,33 +402,49 @@ static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index,
 			    const u8 *key, const u8 hfunc)
 {
 
+	printk("onic_set_rxfh\n");
+	printk("ring_index: %p, key: %p, hfunc: %u\n", ring_index, key, hfunc);
 	struct onic_private *priv = netdev_priv(dev);
 	int n = onic_get_rxfh_indir_size(dev);
 	///* Calculate RSS table size and make sure flows are spread evenly
 	// * between rings
 	// */
 	// Check that we have a valid ring index
-	if (!ring_index)
+	if (!ring_index) {
+		printk("onic_set_rxfh: return -EINVAL\n");
+		printk("!ring_index\n");
 		return -EINVAL;
-	for (int i = 0; i < n/4; i++) {
+	}
+	printk("ring_index: %p\n", ring_index);
+	for (int i = 0; i < n; i++) {
 		// Check that the ring index is within the number of rx queues
-		if (ring_index[i] >= priv->num_rx_queues)
+		if (ring_index[i] >= priv->num_rx_queues) {
+			printk("onic_set_rxfh: return -EINVAL\n");
+			printk("ring_index >= priv->num_rx_queues\n");
 			return -EINVAL;
+		}
 		onic_write_reg(&priv->hw, INDIRECTION_TABLE_BASE_ADDR + i * 4, ring_index[i]);
+		printk("offset: %x, val: %x\n", INDIRECTION_TABLE_BASE_ADDR + i * 4, ring_index[i]);
 	}
 
-	if (!key)
-		return -EINVAL;
-	for (int i = 0; i < ONIC_EN_RSS_KEY_SIZE/4; i++) {
+	printk("key: %p\n", key);
+	if (!key) {
+		//printk("onic_set_rxfh: return -EINVAL\n");
+		printk("!key\n");
+		//return -EINVAL;
+	}
+	else for (int i = 0; i < ONIC_EN_RSS_KEY_SIZE/4; i++) {
 		u32 val;
 		memcpy(&val, &key[i*4], 4);
 		onic_write_reg(&priv->hw, 0x1600 + i*4, val);
+		printk("offset: %x, val: %x\n", 0x1600 + i*4, val);
 	}
 	// Cannot change hash function
 	return 0;
 }
 
 int onic_get_rxnfc(struct net_device *dev, struct ethtool_rxnfc *info, u32 *rule_locs) {
+	printk("onic_get_rxnfc\n");
 	struct onic_private *priv = netdev_priv(dev);
 	info->data = priv->num_rx_queues;
 	return 0;
