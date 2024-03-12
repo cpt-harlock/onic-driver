@@ -296,12 +296,16 @@ static void onic_get_ethtool_stats(struct net_device *netdev,
     
     printk("onic_get_ethtool_stats: num_rx_queues=%d\n", priv->num_rx_queues);
     for (qid = 0; qid < priv->num_rx_queues; ++qid) {
-	printk("onic_get_ethtool_stats: qid=%d\n", qid);
-	q = priv->rx_queue[qid];
-	printk("onic_get_ethtool_stats: desc_ring=%p\n", &q->desc_ring);
-        desc_ring = &q->desc_ring;
-    	netdev_info(netdev, "ethtool: onic queue %d: xdp pkt=%u, xdp pass=%u, xdp tx=%u, xdp drop=%u",
-		qid, desc_ring->xdp_packets, desc_ring->xdp_pass, desc_ring->xdp_tx,	desc_ring->xdp_drop); 
+	    if (priv->rx_queue[qid] == NULL) {
+		    printk("onic_get_ethtool_stats: rx_queue[%d] is NULL\n", qid);
+		    continue;
+	    }
+	    printk("onic_get_ethtool_stats: qid=%d\n", qid);
+	    q = priv->rx_queue[qid];
+	    desc_ring = &q->desc_ring;
+	    printk("onic_get_ethtool_stats: desc_ring=%p\n", desc_ring);
+	    netdev_info(netdev, "ethtool: onic queue %d: xdp pkt=%u, xdp pass=%u, xdp tx=%u, xdp drop=%u",
+			    qid, desc_ring->xdp_packets, desc_ring->xdp_pass, desc_ring->xdp_tx,	desc_ring->xdp_drop); 
     }
     return;
 }
