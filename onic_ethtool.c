@@ -34,6 +34,9 @@ struct onic_stats {
     int stat1_offset;
 };
 
+#define xstr(s) str(s)
+#define str(s) #s
+
 #define _STAT(_name, _stat0, _stat1) { \
 	.stat_string = _name, \
 	.type = ONIC_STATS, \
@@ -41,8 +44,19 @@ struct onic_stats {
 	.stat0_offset = _stat0, \
 	.stat1_offset = _stat1, \
 }
+#define _SW_STAT(_name) { \
+	.stat_string = str(_name), \
+	.type = NETDEV_STATS, \
+	.sizeof_stat = sizeof(u32), \
+        .stat0_offset = offsetof(struct onic_ring, _name), \
+	.stat1_offset = 0, \
+}
 
 static const struct onic_stats onic_gstrings_stats[] = {
+    _SW_STAT(xdp_packets),
+    _SW_STAT(xdp_pass),
+    _SW_STAT(xdp_tx),
+    _SW_STAT(xdp_drop),
     _STAT("stat_tx_total_pkts",
           CMAC_OFFSET_STAT_TX_TOTAL_PKTS(0),
           CMAC_OFFSET_STAT_TX_TOTAL_PKTS(1)),
@@ -278,7 +292,7 @@ static void onic_get_ethtool_stats(struct net_device *netdev,
 
     func_id = PCI_FUNC(pdev->devfn);
 
-    printk("onic_get_ethtool_stats\n");
+    //printk("onic_get_ethtool_stats\n");
     // Note :
     //   write 1 into REG_TICK (offset 0x2B0).
     //   this is WriteOnce/SelfClear (WO/SC).
@@ -288,21 +302,31 @@ static void onic_get_ethtool_stats(struct net_device *netdev,
     else onic_write_reg(hw, CMAC_OFFSET_TICK(1), 1);
 
     for (i = 0; i < ONIC_GLOBAL_STATS_LEN; i++) {
-        if (func_id == 0)
-          off = onic_gstrings_stats[i].stat0_offset;
-        else off = onic_gstrings_stats[i].stat1_offset;
-        data[i] = onic_read_reg(hw,off);
+	    if (onic_gstrings_stats[i].type== ONIC_STATS)  {
+		if (func_id == 0)
+		  off = onic_gstrings_stats[i].stat0_offset;
+		else off = onic_gstrings_stats[i].stat1_offset;
+		data[i] = onic_read_reg(hw,off);
+	    }
+	    else {
+		data[i] = 0;
+		for (qid = 0; qid < priv->num_rx_queues; ++qid) {
+			q = priv->rx_queue[qid];
+			desc_ring = &q->desc_ring;
+			data[i] += *(((u8*)(desc_ring))+onic_gstrings_stats[i].stat0_offset);
+		}
+	    }
     }
     
-    printk("onic_get_ethtool_stats: num_rx_queues=%d\n", priv->num_rx_queues);
-    for (qid = 0; qid < priv->num_rx_queues; ++qid) {
-	printk("onic_get_ethtool_stats: qid=%d\n", qid);
-	q = priv->rx_queue[qid];
-	printk("onic_get_ethtool_stats: desc_ring=%p\n", &q->desc_ring);
-        desc_ring = &q->desc_ring;
-    	netdev_info(netdev, "ethtool: onic queue %d: xdp pkt=%u, xdp pass=%u, xdp tx=%u, xdp drop=%u",
-		qid, desc_ring->xdp_packets, desc_ring->xdp_pass, desc_ring->xdp_tx,	desc_ring->xdp_drop); 
-    }
+    //printk("onic_get_ethtool_stats: num_rx_queues=%d\n", priv->num_rx_queues);
+    //for (qid = 0; qid < priv->num_rx_queues; ++qid) {
+    //    printk("onic_get_ethtool_stats: qid=%d\n", qid);
+    //    q = priv->rx_queue[qid];
+    //    printk("onic_get_ethtool_stats: desc_ring=%p\n", &q->desc_ring);
+    //    desc_ring = &q->desc_ring;
+    //	netdev_info(netdev, "ethtool: onic queue %d: xdp pkt=%u, xdp pass=%u, xdp tx=%u, xdp drop=%u",
+    //    	qid, desc_ring->xdp_packets, desc_ring->xdp_pass, desc_ring->xdp_tx,	desc_ring->xdp_drop); 
+    //}
     return;
 }
 
@@ -339,12 +363,12 @@ static u32 onic_get_rxfh_key_size(struct net_device *netdev)
 	return ONIC_EN_RSS_KEY_SIZE;
 }
 
-static int onic_check_rxfh_func(struct net_device *dev, u8 hfunc)
+/*static int onic_check_rxfh_func(struct net_device *dev, u8 hfunc)
 {
 	struct mlx4_en_priv *priv = netdev_priv(dev);
 
 	printk("onic_check_rxfh_func\n");
-	/* check if requested function is supported by the device */
+	// check if requested function is supported by the device //
 	// We only have Toeplitz hash function
 	if (hfunc == ETH_RSS_HASH_TOP) {
 		//if (!(priv->mdev->dev->caps.flags2 & MLX4_DEV_CAP_FLAG2_RSS_TOP))
@@ -365,7 +389,7 @@ static int onic_check_rxfh_func(struct net_device *dev, u8 hfunc)
 	printk("onic_check_rxfh_func: return -EINVAL\n");
 	return -EINVAL;
 }
-
+*/
 static int onic_get_rxfh(struct net_device *dev, u32 *ring_index, u8 *key,
 		u8 *hfunc)
 {
@@ -410,6 +434,7 @@ static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index,
 	printk("ring_index: %p, key: %p, hfunc: %u\n", ring_index, key, hfunc);
 	struct onic_private *priv = netdev_priv(dev);
 	int n = onic_get_rxfh_indir_size(dev);
+	int i=0;
 	///* Calculate RSS table size and make sure flows are spread evenly
 	// * between rings
 	// */
@@ -420,7 +445,7 @@ static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index,
 		return -EINVAL;
 	}
 	printk("ring_index: %p\n", ring_index);
-	for (int i = 0; i < n; i++) {
+	for (i = 0; i < n; i++) {
 		// Check that the ring index is within the number of rx queues
 		if (ring_index[i] >= priv->num_rx_queues) {
 			printk("onic_set_rxfh: return -EINVAL\n");
@@ -437,7 +462,7 @@ static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index,
 		printk("!key\n");
 		//return -EINVAL;
 	}
-	else for (int i = 0; i < ONIC_EN_RSS_KEY_SIZE/4; i++) {
+	else for (i = 0; i < ONIC_EN_RSS_KEY_SIZE/4; i++) {
 		u32 val;
 		memcpy(&val, &key[i*4], 4);
 		onic_write_reg(&priv->hw, 0x1600 + i*4, val);
@@ -448,11 +473,12 @@ static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index,
 }
 
 int onic_get_rxnfc(struct net_device *dev, struct ethtool_rxnfc *info, u32 *rule_locs) {
-	printk("onic_get_rxnfc\n");
 	struct onic_private *priv = netdev_priv(dev);
+	printk("onic_get_rxnfc\n");
 	info->data = priv->num_rx_queues;
 	return 0;
 }
+
 
 static const struct ethtool_ops onic_ethtool_ops = {
     .get_drvinfo       = onic_get_drvinfo,
