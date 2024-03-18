@@ -56,7 +56,7 @@ struct bpf_map_def SEC("maps") flow_ctx_table = {
 };
 
 
-SEC("xdp_fw")
+SEC("xdp_prog")
 int xdp_fw_prog(struct xdp_md *ctx)
 {
 	
