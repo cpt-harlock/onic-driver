@@ -21,7 +21,7 @@ all:
 	clang -O2 -g -Wall -target bpf -c xdp_fw.c -o xdp_fw.o
 
 install-gen:
-	sudo ip link set enp65s0 xdpgeneric obj xdp_drop.o sec xdp_prog
+	sudo ip link set enp1s0 xdpgeneric obj xdp_drop.o sec xdp_prog
 install:
-	sudo ip link set enp65s0 xdp obj xdp_drop.o sec xdp_prog
+	sudo ip link set enp1s0 xdp obj xdp_drop.o sec xdp_prog
 
