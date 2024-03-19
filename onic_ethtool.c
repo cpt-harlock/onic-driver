@@ -313,7 +313,7 @@ static void onic_get_ethtool_stats(struct net_device *netdev,
 		for (qid = 0; qid < priv->num_rx_queues; ++qid) {
 			q = priv->rx_queue[qid];
 			desc_ring = &q->desc_ring;
-			data[i] += *(((u8*)(desc_ring))+onic_gstrings_stats[i].stat0_offset);
+			data[i] += *(u32*)(((u8*)(desc_ring))+onic_gstrings_stats[i].stat0_offset);
 		}
 	    }
     }
