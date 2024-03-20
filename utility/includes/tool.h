@@ -13,7 +13,7 @@
 # define DEBUG 0
 
 # define RESOURCE "/sys/bus/pci/devices/0000:01:00.0/resource2"
-# define TARGET 0x8090
+# define TARGET 0x0
 
 
 # define ONIC_IOCTL_MAGIC 'o'

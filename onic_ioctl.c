@@ -46,7 +46,11 @@ int onic_fs_release(struct inode *inode, struct file *file)
 
 ssize_t onic_fs_read(struct file *filp, char __user *buf, size_t len, loff_t *off)
 {
-        pr_info("Read Function\n");
+	struct onic_private *priv = filp->private_data;
+        if (priv->metadata_en) 
+		pr_info("Read Function (metadata enabled) \n");
+	else
+		pr_info("Read Function (metadata disabled) \n");
         return 0;
 }
 /*
@@ -66,7 +70,7 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	case ONIC_IOCTL_ENABLE:
 		pr_info("IOCTL ENABLE\n");
 		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 1);
-		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 1);
+		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 3);
 		priv->metadata_en = 1;
 		break;
 	case ONIC_IOCTL_DISABLE:

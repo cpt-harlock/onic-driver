@@ -32,7 +32,7 @@ int	pcimem(t_options *o)
 		*((uint32_t *) virt_addr) = o->write;
 	read_result = *((uint32_t *) virt_addr);
 
-	printf("0x%04X: 0x%08lX\n", (int)(o->target), read_result);
+	printf("0x%04X: 0x%08lX (%ld)\n", (int)(o->target), read_result, read_result);
 
 	if (munmap(map_base, map_size) == -1) {
 		perror("Failed to unmap memory");
