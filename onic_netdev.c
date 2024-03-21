@@ -235,9 +235,13 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		struct bpf_prog *xdp_prog;
 		int len;
 		u8 *data;
+		char* metadata;
 		if (priv->metadata_en) {
 			len = cmpl.pkt_len- METADATA_SIZE;
 			data = (u8 *)(page_address(buf->pg) + buf->offset + METADATA_SIZE);
+			metadata = (page_address(buf->pg) + buf->offset);
+			pr_info("metadata: %x %x %x %x", metadata[0], metadata[1], metadata[2], metadata[3]);
+
 		}
 		else {
 			len = cmpl.pkt_len;
