@@ -253,6 +253,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		rcu_read_lock();
 		xdp_prog = READ_ONCE(desc_ring->xdp_prog);
 		if(xdp_prog) {
+			cant_migrate();
 			struct xdp_buff xdp;
 			void *orig_data;
 			u32 act;
