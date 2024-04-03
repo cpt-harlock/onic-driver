@@ -27,6 +27,7 @@
 #include "onic.h"
 
 #define ONIC_RX_DESC_STEP 256
+//#define DEBUG 
 
 inline static u16 onic_ring_get_real_count(struct onic_ring *ring)
 {
@@ -172,7 +173,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
         unsigned int delta = 0;	
 	bool napi_cmpl_rval = 0;
 	bool flipped = 0;
-	bool debug = 0;
 	bool xdp_drop_flag=false;
 
 	//pr_info("Queue id: %u", qid);
@@ -189,19 +189,21 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	qdma_unpack_c2h_cmpl_stat(&cmpl_stat, cmpl_stat_ptr);
 
 	color_stat = cmpl_stat.color;
-	if (debug)
+
+#ifdef DEBUG
 		netdev_info(
 			q->netdev,
 			"\n (qid %d) rx_poll:  cmpl_stat_pidx %u, color_cmpl_stat %u, cmpl_ring next_to_clean %u, cmpl_stat_cidx %u, intr_state %u, cmpl_ring->count %u (rx_packets %lld)",
 			qid,cmpl_stat.pidx, color_stat, cmpl_ring->next_to_clean,
 			cmpl_stat.cidx, cmpl_stat.intr_state, cmpl_ring->count,priv->netdev_stats.rx_packets);
 
-	if (debug)
+	
 		netdev_info(
 			q->netdev,
 			"c2h_cmpl pkt_id %u, pkt_len %u, error %u, color %u cmpl_ring->color:%u",
 			cmpl.pkt_id, cmpl.pkt_len, cmpl.err, cmpl.color,
 			cmpl_ring->color);
+#endif
 
 	/* Color of completion entries and completion ring are initialized to 0
 	 * and 1 respectively.  When an entry is filled, it has a color bit of
@@ -211,23 +213,29 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	 * hardware.  Therefore, it becomes that completion entries are filled
 	 * with a color 0, and completion ring has a color 0 as well.
 	 */
+#ifdef DEBUG
 	if (cmpl.color != cmpl_ring->color) {
-		if (debug)
 			netdev_info(
 				q->netdev,
 				"color mismatch1: cmpl.color %u, cmpl_ring->color %u  cmpl_stat_color %u",
 				cmpl.color, cmpl_ring->color, color_stat);
 	}
-
+#endif
+	
 	if (cmpl.err == 1) {
-		if (debug)
-			netdev_info(q->netdev,
-				    "completion error detected in cmpl entry!");
+		//if (debug)
+		//	netdev_info(q->netdev,
+		//		    "completion error detected in cmpl entry!");
 		// todo: need to handle the error ...
 		onic_qdma_clear_error_interrupt(priv->hw.qdma);
 	}
 
 	// main processing loop for rx_poll
+	// kernel drop 37   Mpps
+	// xdp drop    21   Mpps
+	// xdp pass     6.2 Mpps  (prefetchw + off)
+	// xdp pass     4.6 Mpps  (NO prefetchw)
+	// kernel pass  3   Mpps
 	while ((cmpl_ring->next_to_clean != cmpl_stat.pidx)) {
 		struct onic_rx_buffer *buf =
 			&q->buffer[desc_ring->next_to_clean];
@@ -236,6 +244,8 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		int len;
 		u8 *data;
 		char* metadata;
+		prefetchw(page_address(buf->pg)+ buf->offset);
+
 		if (priv->metadata_en) {
 			len = cmpl.pkt_len- METADATA_SIZE;
 			data = (u8 *)(page_address(buf->pg) + buf->offset + METADATA_SIZE);
@@ -243,13 +253,14 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			pr_info("metadata: %x %x %x %x", metadata[0], metadata[1], metadata[2], metadata[3]);
 
 		}
-		else {
+		else {			
 			len = cmpl.pkt_len;
 			data = (u8 *)(page_address(buf->pg) + buf->offset);
 		}
 
 		//XDP processing (from virtio)
 		xdp_drop_flag=false;
+		
 		rcu_read_lock();
 		xdp_prog = READ_ONCE(desc_ring->xdp_prog);
 		if(xdp_prog) {
@@ -279,7 +290,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			
 			switch (act) {
 				case XDP_PASS:
-					/* Recalculate length in case bpf program changed it */
+					// Recalculate length in case bpf program changed it 
 					desc_ring->xdp_pass++; 
 					delta = orig_data - xdp.data;
 					len = xdp.data_end - xdp.data;
@@ -295,7 +306,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 						goto next;
 					}
 					trace_xdp_exception(q->netdev, xdp_prog, act);
-					goto xdp_drop_no_cnt; /* Drop on xmit failure */
+					goto xdp_drop_no_cnt; // Drop on xmit failure 
 				default:
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
 					bpf_warn_invalid_xdp_action(q->netdev,xdp_prog,act);
@@ -313,13 +324,14 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					desc_ring->xdp_drop++; 
 xdp_drop_no_cnt:
 					xdp_drop_flag=true;
-					if (debug) {
+#ifdef DEBUG
 						pr_info("dropped %d pkts\n",desc_ring->xdp_drop);
-					}
+#endif 
 			}
  		}
 		rcu_read_unlock();
-
+		//end of XDP processing
+		
 		if (!xdp_drop_flag) {
 			//TODO  
 			if (delta !=0) {
@@ -348,27 +360,28 @@ next:
 
 		onic_ring_increment_tail(desc_ring);
 
-		if (debug)
-			netdev_info(
-				q->netdev,
-				"desc_ring %u next_to_use:%u next_to_clean:%u",
-				onic_ring_get_real_count(desc_ring),
-				desc_ring->next_to_use,
-				desc_ring->next_to_clean);
-		if (onic_ring_full(desc_ring)) {
-			if (debug) netdev_info(q->netdev, "desc_ring full");
-		}
+#ifdef DEBUG
+		netdev_info(
+			q->netdev,
+			"desc_ring %u next_to_use:%u next_to_clean:%u",
+			onic_ring_get_real_count(desc_ring),
+			desc_ring->next_to_use,
+			desc_ring->next_to_clean);
 
+		if (onic_ring_full(desc_ring)) {
+			netdev_info(q->netdev, "desc_ring full");
+		}
+#endif
 		if (onic_rx_high_watermark(q)) {
-			if (debug) netdev_info(q->netdev, "High watermark: h = %d, t = %d",
-				   desc_ring->next_to_use,
-				   desc_ring->next_to_clean);
+			//if (debug) netdev_info(q->netdev, "High watermark: h = %d, t = %d",
+			//	   desc_ring->next_to_use,
+			//	   desc_ring->next_to_clean);
 			onic_rx_refill(q);
 		}
 
 		onic_ring_increment_tail(cmpl_ring);
 
-		if (debug)
+#ifdef DEBUG
 			netdev_info(
 				q->netdev,
 				"cmpl_ring %u next_to_use:%u next_to_clean:%u, flipped:%s",
@@ -377,15 +390,16 @@ next:
 				cmpl_ring->next_to_clean,
 				flipped ? "true" : "false");
 		if (onic_ring_full(cmpl_ring)) {
-			if (debug) netdev_info(q->netdev, "cmpl_ring full");
+			netdev_info(q->netdev, "cmpl_ring full");
 		}
+#endif		
 		if (cmpl.color != cmpl_ring->color) {
-			if (debug)
-				netdev_info(
-					q->netdev,
-					"part 1. cmpl_ring->next_to_clean=%u color *** old fliping *** color[%u]",
-					cmpl_ring->next_to_clean,
-					cmpl_ring->color);
+			//if (debug)
+			//	netdev_info(
+			//		q->netdev,
+			//		"part 1. cmpl_ring->next_to_clean=%u color *** old fliping *** color[%u]",
+			//		cmpl_ring->next_to_clean,
+			//		cmpl_ring->color);
 			cmpl_ring->color = (cmpl_ring->color == 0) ? 1 : 0;
 			flipped = 1;
 		}
@@ -393,10 +407,11 @@ next:
 			   (QDMA_C2H_CMPL_SIZE * cmpl_ring->next_to_clean);
 
 		if ((++work) >= budget) {
-			if (debug)
-				netdev_info(q->netdev,
-					    "(qid %d) watchdog work %u, budget %u", qid, work,
-					    budget);
+			//if (debug)
+			//	netdev_info(q->netdev,
+			//		    "(qid %d) watchdog work %u, budget %u", qid, work,
+			//		    budget);
+
 			//https://docs.kernel.org/networking/napi.html
 			// The poll method returns the amount of work done. If the driver still has outstanding work to do (e.g. budget was exhausted) the poll method should return exactly budget. 
 			// In that case, the NAPI instance will be serviced/polled again (without the need to be scheduled).
@@ -409,47 +424,50 @@ next:
 
 		qdma_unpack_c2h_cmpl(&cmpl, cmpl_ptr);
 
-		if (debug)
+#ifdef DEBUG		
 			netdev_info(
 				q->netdev,
 				"c2h_cmpl(b) pkt_id %u, pkt_len %u, error %u, color %u",
 				cmpl.pkt_id, cmpl.pkt_len, cmpl.err,
 				cmpl.color);
+#endif	
 	}// end while
+
 
 	if (cmpl_ring->next_to_clean == cmpl_stat.pidx) {
 		napi_cmpl_rval = napi_complete_done(napi, work);
-		if (debug)
-			netdev_info(
-				q->netdev,
-				"(qid %d) next_to_clean == cmpl_stat.pidx %u, napi_complete work %u, budget %u, rval %s",
-				qid,cmpl_stat.pidx, work, budget,
-				napi_cmpl_rval ? "true" : "false");
+		//if (debug)
+		//	netdev_info(
+		//		q->netdev,
+		//		"(qid %d) next_to_clean == cmpl_stat.pidx %u, napi_complete work %u, budget %u, rval %s",
+		//		qid,cmpl_stat.pidx, work, budget,
+		//		napi_cmpl_rval ? "true" : "false");
 		if (napi_cmpl_rval) onic_set_completion_tail(priv->hw.qdma, qid,
 					 cmpl_ring->next_to_clean, 1);
-		if (debug)
-			netdev_info(q->netdev, "onic_set_completion_tail to %u",cmpl_ring->next_to_clean);
+		//if (debug)
+		//	netdev_info(q->netdev, "onic_set_completion_tail to %u",cmpl_ring->next_to_clean);
 	} else if (cmpl_ring->next_to_clean == 0) {
 		napi_cmpl_rval = napi_complete_done(napi, work);
-		if (debug) {
-			netdev_info(
-				q->netdev,
-				"(qid %d) next_to_clean == 0, napi_complete work %u, budget %u, rval %s",
-				qid,work, budget,
-				napi_cmpl_rval ? "true" : "false");
-			netdev_info(q->netdev,
-				    "(qid %d) napi_complete work %u, budget %u, rval %s",
-				    qid, work, budget,
-				    napi_cmpl_rval ? "true" : "false");
-		}
+		//if (debug) {
+		//	netdev_info(
+		//		q->netdev,
+		//		"(qid %d) next_to_clean == 0, napi_complete work %u, budget %u, rval %s",
+		//		qid,work, budget,
+		//		napi_cmpl_rval ? "true" : "false");
+		//	netdev_info(q->netdev,
+		//		    "(qid %d) napi_complete work %u, budget %u, rval %s",
+		//		    qid, work, budget,
+		//		    napi_cmpl_rval ? "true" : "false");
+		//}
 		if(napi_cmpl_rval) onic_set_completion_tail(priv->hw.qdma, qid,
 					 cmpl_ring->next_to_clean, 1);
-		if (debug)
-			netdev_info(q->netdev, "onic_set_completion_tail to %u",cmpl_ring->next_to_clean);
+		//if (debug)
+		//	netdev_info(q->netdev, "onic_set_completion_tail to %u",cmpl_ring->next_to_clean);
 	}
 
 out_of_budget:
-	if (debug) {
+	
+#ifdef DEBUG
 		netdev_info(q->netdev, "rx_poll is done");
 		netdev_info(
 			q->netdev,
@@ -476,7 +494,7 @@ out_of_budget:
 			"c2h_cmpl pkt_id %u, pkt_len %u, error %u, color %u cmpl_ring->color:%u",
 			cmpl.pkt_id, cmpl.pkt_len, cmpl.err, cmpl.color,
 			cmpl_ring->color);
-	}
+#endif
 	return work;
 }
 

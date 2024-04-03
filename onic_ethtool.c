@@ -24,7 +24,7 @@
 extern const char onic_drv_name[];
 extern const char onic_drv_ver[];
 
-enum {NETDEV_STATS, ONIC_STATS};
+enum {NETDEV_STATS, RING_STATS, ONIC_STATS};
 
 struct onic_stats {
     char stat_string[ETH_GSTRING_LEN];
@@ -44,19 +44,28 @@ struct onic_stats {
 	.stat0_offset = _stat0, \
 	.stat1_offset = _stat1, \
 }
-#define _SW_STAT(_name) { \
+#define _RING_STAT(_name) { \
 	.stat_string = str(_name), \
-	.type = NETDEV_STATS, \
+	.type = RING_STATS, \
 	.sizeof_stat = sizeof(u32), \
-        .stat0_offset = offsetof(struct onic_ring, _name), \
+      .stat0_offset = offsetof(struct onic_ring, _name), \
 	.stat1_offset = 0, \
 }
 
+#define _NETDEV_STAT(_name) { \
+	.stat_string = str(_name), \
+	.type = NETDEV_STATS, \
+	.sizeof_stat = sizeof(u32), \
+      .stat0_offset = offsetof(struct onic_private, _name), \
+      .stat1_offset = 0, \
+}
+
 static const struct onic_stats onic_gstrings_stats[] = {
-    _SW_STAT(xdp_packets),
-    _SW_STAT(xdp_pass),
-    _SW_STAT(xdp_tx),
-    _SW_STAT(xdp_drop),
+    _RING_STAT(xdp_packets),
+    _RING_STAT(xdp_pass),
+    _RING_STAT(xdp_tx),
+    _RING_STAT(xdp_drop),
+    _NETDEV_STAT(netdev_stats.rx_packets),
     _STAT("stat_tx_total_pkts",
           CMAC_OFFSET_STAT_TX_TOTAL_PKTS(0),
           CMAC_OFFSET_STAT_TX_TOTAL_PKTS(1)),
@@ -308,25 +317,20 @@ static void onic_get_ethtool_stats(struct net_device *netdev,
 		else off = onic_gstrings_stats[i].stat1_offset;
 		data[i] = onic_read_reg(hw,off);
 	    }
-	    else {
-		data[i] = 0;
-		for (qid = 0; qid < priv->num_rx_queues; ++qid) {
-			q = priv->rx_queue[qid];
-			desc_ring = &q->desc_ring;
-			data[i] += *(u32*)(((u8*)(desc_ring))+onic_gstrings_stats[i].stat0_offset);
-		}
-	    }
+	    if (onic_gstrings_stats[i].type== RING_STATS)  {
+            data[i] = 0;
+            for (qid = 0; qid < priv->num_rx_queues; ++qid) {
+                  q = priv->rx_queue[qid];
+                  desc_ring = &q->desc_ring;
+                  data[i] += *(u32*)(((u8*)(desc_ring))+onic_gstrings_stats[i].stat0_offset);
+                  *(u32*)(((u8*)(desc_ring))+onic_gstrings_stats[i].stat0_offset) =0;
+            }
+          }
+          if (onic_gstrings_stats[i].type== NETDEV_STATS)  {
+            data[i] = *(u32*)(((u8*)(priv))+onic_gstrings_stats[i].stat0_offset);
+            *(u32*)(((u8*)(priv))+onic_gstrings_stats[i].stat0_offset) =0;
+          }
     }
-    
-    //printk("onic_get_ethtool_stats: num_rx_queues=%d\n", priv->num_rx_queues);
-    //for (qid = 0; qid < priv->num_rx_queues; ++qid) {
-    //    printk("onic_get_ethtool_stats: qid=%d\n", qid);
-    //    q = priv->rx_queue[qid];
-    //    printk("onic_get_ethtool_stats: desc_ring=%p\n", &q->desc_ring);
-    //    desc_ring = &q->desc_ring;
-    //	netdev_info(netdev, "ethtool: onic queue %d: xdp pkt=%u, xdp pass=%u, xdp tx=%u, xdp drop=%u",
-    //    	qid, desc_ring->xdp_packets, desc_ring->xdp_pass, desc_ring->xdp_tx,	desc_ring->xdp_drop); 
-    //}
     return;
 }
 
