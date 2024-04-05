@@ -232,10 +232,12 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 	// main processing loop for rx_poll
 	// kernel drop 37   Mpps
-	// xdp drop    21   Mpps
+	// xdp drop      31 Mpps  (prefetchw)
+	// xdp drop      21 Mpps  (NO prefetchw)
 	// xdp pass     6.2 Mpps  (prefetchw + off)
 	// xdp pass     4.6 Mpps  (NO prefetchw)
-	// kernel pass  3   Mpps
+	// kernel pass  4.3 Mpps  (prefetchw)
+	// kernel pass  3.8 Mpps  (NO prefetchw)
 	while ((cmpl_ring->next_to_clean != cmpl_stat.pidx)) {
 		struct onic_rx_buffer *buf =
 			&q->buffer[desc_ring->next_to_clean];
@@ -243,14 +245,14 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		struct bpf_prog *xdp_prog;
 		int len;
 		u8 *data;
-		char* metadata;
-		prefetchw(page_address(buf->pg)+ buf->offset);
-
+		unsigned char* metadata;
+		//prefetchw(page_address(buf->pg)+ buf->offset);
 		if (priv->metadata_en) {
 			len = cmpl.pkt_len- METADATA_SIZE;
 			data = (u8 *)(page_address(buf->pg) + buf->offset + METADATA_SIZE);
 			metadata = (page_address(buf->pg) + buf->offset);
-			pr_info("metadata: %x %x %x %x", metadata[0], metadata[1], metadata[2], metadata[3]);
+			//pr_info("metadata: %x %x %x %x", metadata[0], metadata[1], metadata[2], metadata[3]);
+			pr_info("metadata: %u %u\n", ((u32) metadata[1]<<8) + (u32) metadata[0], ((u32) metadata[3] <<8 )+ (u32) metadata[2]);
 
 		}
 		else {			
@@ -260,7 +262,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 		//XDP processing (from virtio)
 		xdp_drop_flag=false;
-		
+	 	
 		rcu_read_lock();
 		xdp_prog = READ_ONCE(desc_ring->xdp_prog);
 		if(xdp_prog) {
