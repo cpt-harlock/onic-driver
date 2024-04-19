@@ -25,7 +25,7 @@
 #include <linux/bpf.h>
 #include <linux/bpf_trace.h>
 #include <linux/btf.h>
-#include <linux/btf_ids.h>
+//#include <linux/btf_ids.h>
 #include <linux/atomic.h>
 #include <linux/version.h>
 
@@ -348,9 +348,11 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 
 	// set pointer to priv
 	device_data.priv = priv;
-	if (onic_create_chrdev(&device_data) != 0) {
-		dev_err(&pdev->dev, "Failed to create chrdev");
-		goto clear_interrupt;
+	if (PCI_FUNC(pdev->devfn)==0) {
+		if (onic_create_chrdev(&device_data) != 0) {
+			dev_err(&pdev->dev, "Failed to create chrdev");
+			goto clear_interrupt;
+		}
 	}
 	//return register_btf_kfunc_id_set(BPF_PROG_TYPE_XDP, &bpf_task_kfunc_set); 
 	return 0;
