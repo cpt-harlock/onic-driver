@@ -193,11 +193,11 @@ static int onic_xdp(struct net_device *dev, struct netdev_bpf *xdp)
 	switch (xdp->command) {
 	case XDP_SETUP_PROG:
 		return onic_xdp_setup(dev, xdp->prog);
-//#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 0, 0)
-//	case XDP_QUERY_PROG:
-//		xdp->prog_id = 0;
-//		return 0;
-//#endif
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 0, 0)
+	case XDP_QUERY_PROG:
+		xdp->prog_id = 0;
+		return 0;
+#endif
 	default:
 		return -EINVAL;
 	}
