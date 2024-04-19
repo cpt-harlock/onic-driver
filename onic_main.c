@@ -25,7 +25,7 @@
 #include <linux/bpf.h>
 #include <linux/bpf_trace.h>
 #include <linux/btf.h>
-#include <linux/btf_ids.h>
+//#include <linux/btf_ids.h>
 #include <linux/atomic.h>
 #include <linux/version.h>
 
