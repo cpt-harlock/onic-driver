@@ -331,13 +331,13 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 						}
 						xdp_drop_flag = true;
 						break ;
-					default:
-						#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
-							bpf_warn_invalid_xdp_action(q->netdev,xdp_prog,act);
-						#else
-							bpf_warn_invalid_xdp_action(act);
-						#endif
-						fallthrough;
+					//default:
+					//	#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
+					//		bpf_warn_invalid_xdp_action(q->netdev,xdp_prog,act);
+					//	#else
+					//		bpf_warn_invalid_xdp_action(act);
+					//	#endif
+					//	fallthrough;
 					case XDP_ABORTED:
 						trace_xdp_exception(q->netdev, xdp_prog, act);
 						fallthrough;
