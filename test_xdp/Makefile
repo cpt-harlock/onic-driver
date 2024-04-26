@@ -19,6 +19,7 @@ all:
 	clang -O2 -g -Wall -target bpf -c xdp_drop_md.c -o xdp_drop_md.o
 	clang -O2 -g -Wall -target bpf -c xdp_tx_iptunnel.c -o xdp_tx_iptunnel.o
 	clang -O2 -g -Wall -target bpf -c xdp_fw.c -o xdp_fw.o
+	clang -O2 -g -Wall -target bpf -c xdp_batch.c -o xdp_batch.o
 	#run with LD_LIBRARY_PATH=/home/sal/libbpf/src/ ./xdp_tx_iptunnel_user
 	clang -L/home/sal/libbpf/src/ -O2 -g -Wall xdp_tx_iptunnel_user.c  -lbpf -o xdp_tx_iptunnel_user
 install-gen:

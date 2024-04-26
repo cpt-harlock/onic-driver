@@ -1,13 +1,13 @@
 #include <linux/bpf.h>
 #include <linux/if_ether.h>
-#include <bpf/bpf_helpers.h>
+//#include <bpf/bpf_helpers.h>
 
 #ifndef __section
 # define __section(NAME)                  \
 		__attribute__((section(NAME), used))
 #endif
 
-#define DEBUG 1
+//#define DEBUG 1
 
 typedef struct s_meta {
 	//unsigned short len;
@@ -36,7 +36,7 @@ int xdp_pass(struct xdp_md *ctx)
 
 	struct ethhdr *eth1 = data;
 	if (data + sizeof(*eth1) > data_end
-		|| data + meta->len > data_end) {
+		|| data + meta->offset > data_end) {
 		#if DEBUG
 			bpf_printk("eth1 header too big\n");
 		#endif
@@ -57,7 +57,7 @@ int xdp_pass(struct xdp_md *ctx)
 		#endif
 		return XDP_PASS + (XDP_DROP << 4);
 	}
-	bpf_printk("yay");
+	//bpf_printk("yay");
 
 
 	return XDP_PASS + (XDP_PASS << 4);
