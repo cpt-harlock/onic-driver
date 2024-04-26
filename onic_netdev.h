@@ -40,6 +40,7 @@ int onic_stop_netdev(struct net_device *dev);
 netdev_tx_t onic_xmit_frame(struct sk_buff *skb, struct net_device *dev);
 
 netdev_tx_t onic_xmit_xdp_frame(struct net_device *dev, unsigned char* data, unsigned int len);
+netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, unsigned char* data, unsigned int len);
 
 int onic_set_mac_address(struct net_device *dev, void *addr);
 

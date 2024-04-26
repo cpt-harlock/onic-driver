@@ -35,6 +35,7 @@
 #include "onic_common.h"
 #include "onic_netdev.h"
 #include "onic_ioctl.h"
+#include "onic_pagepool.h"
 
 #undef CMS_SUPPORT    /* Need CMS IP in the design @320000 offset */
 
@@ -355,6 +356,10 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 		}
 	}
 	//return register_btf_kfunc_id_set(BPF_PROG_TYPE_XDP, &bpf_task_kfunc_set); 
+	if (pagepool_init() != 0) {
+		dev_err(&pdev->dev, "Failed to create pagepool");
+		goto clear_interrupt;
+	}
 	return 0;
 
 clear_interrupt:
@@ -384,6 +389,7 @@ static void onic_remove(struct pci_dev *pdev)
         static int xmc_remove=0;
 #endif
 
+	pagepool_exit();
 	unregister_netdev(priv->netdev);
 
 	onic_clear_interrupt(priv);
