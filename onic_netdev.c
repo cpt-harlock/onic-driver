@@ -285,8 +285,10 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 			if (priv->metadata_en) {
 				metadata_size = METADATA_SIZE;
+				desc_ring->xdp_packets +=2;
 			} else {
 				metadata_size = 0;
+				desc_ring->xdp_packets++;
 			}
 
 			xdp.data = page_address(buf->pg) + buf->offset + metadata_size;
@@ -297,7 +299,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			orig_data = xdp.data;
 			all_act = bpf_prog_run_xdp(xdp_prog, &xdp);
 
-			desc_ring->xdp_packets++;
 			pr_info("all_act: %x\n", all_act);
 
 			curr_data = data;
@@ -365,8 +366,8 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					}
 				}
 
-				curr_data += metadata->offset - METADATA_SIZE;
-				curr_len = len - metadata->offset + METADATA_SIZE;
+				curr_data += metadata->offset;
+				curr_len = len - metadata->offset;
 				act_loop++;
 			}
 		}
