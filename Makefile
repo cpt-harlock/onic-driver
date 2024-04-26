@@ -20,6 +20,7 @@ else
 KERNEL_VERS = $(shell uname -r)
 endif
 
+COMPILEDB = $(shell which compiledb)
 ONIC_MAX_QUEUES ?= 1
 
 srcdir = $(PWD)
@@ -34,7 +35,7 @@ KDIR ?= /lib/modules/$(shell uname -r)/build
 
 
 all:
-	compiledb make -C $(KDIR) M=$(PWD) modules
+	$(COMPILEDB) make -C $(KDIR) M=$(PWD) modules
 	
 clean:
 	make -C $(KDIR) M=$(PWD) clean

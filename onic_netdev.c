@@ -271,7 +271,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 		//XDP processing (from virtio)
 		xdp_drop_flag=false;
-		rcu_read_lock();
+		//rcu_read_lock();
 		xdp_prog = READ_ONCE(desc_ring->xdp_prog);
 
 		if (xdp_prog) {
@@ -327,10 +327,10 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 						#else
 							bpf_warn_invalid_xdp_action(act);
 						#endif
-						//fallthrough;
+						fallthrough;
 					case XDP_ABORTED:
 						trace_xdp_exception(q->netdev, xdp_prog, act);
-						//fallthrough;
+						fallthrough;
 					case XDP_DROP:
 						desc_ring->xdp_drop++; 
 						xdp_drop_flag=true;
@@ -338,7 +338,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 							pr_info("dropped %d pkts\n", desc_ring->xdp_drop);
 						}
 				}
-				rcu_read_unlock();
+				//rcu_read_unlock();
 
 				if (!xdp_drop_flag) {
 					if (delta != 0) {
@@ -369,12 +369,10 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				curr_len = len - metadata->offset + METADATA_SIZE;
 				act_loop++;
 			}
-			if (act_loop == -1)
-				break;
 		}
 		else
 		{
-			rcu_read_unlock();
+			//rcu_read_unlock();
 
 			if (metadata == NULL)
 			{
@@ -418,12 +416,12 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					data += metadata->offset;
 					loop++;
 				}
-				if (loop == -1)
-					break;
 			}
 		}
 
-		priv->netdev_stats.rx_packets++;
+		if (priv->metadata_en) {
+			priv->netdev_stats.rx_packets +=2;
+		}
 		priv->netdev_stats.rx_bytes += len;
 
 		onic_ring_increment_tail(desc_ring);

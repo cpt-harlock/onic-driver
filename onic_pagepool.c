@@ -1,3 +1,4 @@
+/*
 #include "onic_pagepool.h"
 
 static pagepool_entry_t pagepool_buffer[PAGEPOOL_SIZE];
@@ -60,3 +61,4 @@ struct page *pagepool_get_page(void)
 	mutex_unlock(&pagepool_lock);
 	return NULL;
 }
+*/
