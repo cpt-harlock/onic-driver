@@ -36,6 +36,7 @@
 
 struct onic_tx_buffer {
 	struct sk_buff *skb;
+	struct page *pg;
 	dma_addr_t dma_addr;
 	u32 len;
 	u64 time_stamp;

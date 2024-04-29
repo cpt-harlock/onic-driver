@@ -321,15 +321,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 						desc_ring->xdp_tx++;
 						delta = 0; // TODO
 
-						struct page *new_page = pagepool_get_page();
-						if (!new_page) {
-							pr_info("pagepool_get_page failed\n");
-							onic_xmit_xdp_frame(q->netdev, curr_data, curr_len);
-						} else {
-							buf->pg = new_page;
-							buf->offset = 0;
-							onic_xmit_xdp_frame_differed(q->netdev, curr_data, curr_len);
-						}
+						onic_xmit_xdp_frame_differed(q->netdev, qid, curr_data, curr_len, buf);
 						xdp_drop_flag = true;
 						break ;
 					//default:
@@ -577,6 +569,7 @@ static void onic_clear_tx_queue(struct onic_private *priv, u16 qid)
 	struct onic_ring *ring;
 	u32 size;
 	int real_count;
+	int i;
 
 	if (!q)
 		return;
@@ -587,6 +580,11 @@ static void onic_clear_tx_queue(struct onic_private *priv, u16 qid)
 	real_count = ring->count - 1;
 	size = QDMA_H2C_ST_DESC_SIZE * real_count + QDMA_WB_STAT_SIZE;
 	size = ALIGN(size, PAGE_SIZE);
+
+	for (i = 0; i < real_count; ++i) {
+		if( q->buffer[i].pg)
+		       __free_page(q->buffer[i].pg);	
+	}
 
 	if (ring->desc)
 		dma_free_coherent(&priv->pdev->dev, size, ring->desc,
@@ -650,6 +648,18 @@ static int onic_init_tx_queue(struct onic_private *priv, u16 qid)
 	if (!q->buffer) {
 		rv = -ENOMEM;
 		goto clear_tx_queue;
+	}
+
+	/* alloc pages */
+	for (int i = 0; i < real_count; ++i) {
+		struct page *pg = dev_alloc_pages(0);
+
+		if (!pg) {
+			rv = -ENOMEM;
+			goto clear_tx_queue;
+		}
+
+		q->buffer[i].pg = pg;
 	}
 
 	/* initialize QDMA H2C queue */
@@ -944,13 +954,12 @@ int onic_stop_netdev(struct net_device *dev)
 	return 0;
 }
 
-netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, unsigned char* data, unsigned int len)
+netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsigned char* data, unsigned int len, struct onic_rx_buffer *buf)
 {
 	struct onic_private *priv = netdev_priv(dev);
 	struct onic_tx_queue *q;
 	struct onic_ring *ring;
 	struct qdma_h2c_st_desc desc;
-	u16 qid = 0; //priv->num_tx_queues-1; //skb->queue_mapping;
 	dma_addr_t dma_addr;
 	u8 *desc_ptr;
 	//int rv;
@@ -960,22 +969,15 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, unsigned char* 
 
 	onic_tx_clean(q);
 
-	//if (onic_ring_full(ring)) {
-	//	if (debug)
-	//		netdev_info(dev, "ring is full");
-	//	return NETDEV_TX_BUSY;
-	//}
+	// swap old buffer page with new buffer page
+	struct page *pg = buf->pg;
+	buf->pg = q->buffer[ring->next_to_use].pg;
+	q->buffer[ring->next_to_use].pg = pg;
 
-	/* minimum Ethernet packet length is 60 */
-	//rv = skb_put_padto(skb, ETH_ZLEN);
-
-	//if (rv < 0)
-	//	netdev_err(dev, "skb_put_padto failed, err = %d", rv);
 
 	dma_addr = dma_map_single(&priv->pdev->dev, data, len, DMA_TO_DEVICE);
 
 	if (unlikely(dma_mapping_error(&priv->pdev->dev, dma_addr))) {
-		//dev_kfree_skb(skb);
 		priv->netdev_stats.tx_dropped++;
 		priv->netdev_stats.tx_errors++;
 		return 0;
@@ -1008,7 +1010,7 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, unsigned char* 
 		onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
 	}
 
-	return NETDEV_TX_OK;
+	return 0;
 }
 
 netdev_tx_t onic_xmit_xdp_frame(struct net_device *dev, unsigned char* data, unsigned int len)
