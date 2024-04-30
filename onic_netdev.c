@@ -284,12 +284,16 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			u32 act;
 			int metadata_size;
 
+			curr_data = data;
+
 			if (priv->metadata_en) {
 				metadata_size = METADATA_SIZE;
 				desc_ring->xdp_packets +=2;
+				curr_len = metadata->offset;
 			} else {
 				metadata_size = 0;
 				desc_ring->xdp_packets++;
+				curr_len = len;
 			}
 
 			xdp.data = page_address(buf->pg) + buf->offset + metadata_size;
@@ -302,8 +306,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 			pr_info("all_act: %x\n", all_act);
 
-			curr_data = data;
-			curr_len = metadata->offset;
 
 			int act_loop = 0;
 			while (act_loop < 2)
@@ -368,8 +370,12 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					}
 				}
 
-				curr_data += metadata->offset;
-				curr_len = len - metadata->offset;
+				if (priv->metadata_en) {
+					curr_data += metadata->offset;
+					curr_len = len - metadata->offset;
+				} else {
+					//TODO: boh!
+				}
 				act_loop++;
 			}
 		}

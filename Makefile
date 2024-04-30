@@ -57,3 +57,9 @@ build_utility:
 kprobe: 
 	#clang -O2 -g -target bpf -I/usr/src/linux-hwe-6.5-headers-6.5.0-18/arch/x86/include/uapi -c kprobe.bpf.c -o kprobe.bpf.o
 	make -C $(srcdir)/kprobe
+up:
+	sudo insmod onic.ko
+	sudo ip link set enp65s0 up
+down:
+	sudo ip link set enp65s0 down
+	sudo rmmod onic
