@@ -286,11 +286,15 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 			curr_data = data;
 
+			int act_loop = 0;
+			// if metadata is enabled, it means we have a batch of 2 packets
 			if (priv->metadata_en) {
 				metadata_size = METADATA_SIZE;
 				desc_ring->xdp_packets +=2;
+				// take as current length the one pointed out by the metadata
 				curr_len = metadata->offset;
 			} else {
+				// otherwise, we have a single packet
 				metadata_size = 0;
 				desc_ring->xdp_packets++;
 				curr_len = len;
@@ -302,17 +306,19 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			xdp.data_end = xdp.data + len;
 
 			orig_data = xdp.data;
+			// the entire bunch of packets is processed by the XDP program
 			all_act = bpf_prog_run_xdp(xdp_prog, &xdp);
 
 			pr_info("all_act: %x\n", all_act);
 
 
-			int act_loop = 0;
+			// looping over responses from the XDP program
 			while (act_loop < 2)
 			{
+				// extract the action from the response, first 4 bits
 				act = all_act & 0xF;
 				all_act >>= 4;
-				pr_info("act: %x\n", act);
+				//pr_info("act: %x\n", act);
 
 				switch (act) {
 					case XDP_PASS:
@@ -326,13 +332,13 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 						onic_xmit_xdp_frame_differed(q->netdev, qid, curr_data, curr_len, buf);
 						xdp_drop_flag = true;
 						break ;
-					//default:
-					//	#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
-					//		bpf_warn_invalid_xdp_action(q->netdev,xdp_prog,act);
-					//	#else
-					//		bpf_warn_invalid_xdp_action(act);
-					//	#endif
-					//	fallthrough;
+					default:
+						#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
+							bpf_warn_invalid_xdp_action(q->netdev,xdp_prog,act);
+						#else
+							bpf_warn_invalid_xdp_action(act);
+						#endif
+						fallthrough;
 					case XDP_ABORTED:
 						trace_xdp_exception(q->netdev, xdp_prog, act);
 						fallthrough;
@@ -346,6 +352,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				//rcu_read_unlock();
 
 				if (!xdp_drop_flag) {
+					// sending the packet to the network stack
 					if (delta != 0) {
 						pr_err("delta != 0 not implemented!!\n");
 						rv = -ENOMEM;
@@ -374,7 +381,8 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					curr_data += metadata->offset;
 					curr_len = len - metadata->offset;
 				} else {
-					//TODO: boh!
+					// leave the loop after processing one packet
+					break;
 				}
 				act_loop++;
 			}
@@ -383,6 +391,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		{
 			//rcu_read_unlock();
 
+			// if metadata is not enabled, we have a single packet
 			if (metadata == NULL)
 			{
 				skb = napi_alloc_skb(napi, len);
@@ -404,6 +413,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			{
 				int lengths[2] = {metadata->offset,len-metadata->offset};
 				int loop = 0;
+				// just send the two packets to the network stack
 				while (loop < 2)
 				{
 					skb = napi_alloc_skb(napi, lengths[loop]);
