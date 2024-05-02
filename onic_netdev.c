@@ -332,13 +332,13 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 						onic_xmit_xdp_frame_differed(q->netdev, qid, curr_data, curr_len, buf);
 						xdp_drop_flag = true;
 						break ;
-					default:
-						#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
-							bpf_warn_invalid_xdp_action(q->netdev,xdp_prog,act);
-						#else
-							bpf_warn_invalid_xdp_action(act);
-						#endif
-						fallthrough;
+					//default:
+					//	#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
+					//		bpf_warn_invalid_xdp_action(q->netdev,xdp_prog,act);
+					//	#else
+					//		bpf_warn_invalid_xdp_action(act);
+					//	#endif
+					//	fallthrough;
 					case XDP_ABORTED:
 						trace_xdp_exception(q->netdev, xdp_prog, act);
 						fallthrough;
@@ -620,6 +620,7 @@ static int onic_init_tx_queue(struct onic_private *priv, u16 qid)
 	u16 vid;
 	u32 size, real_count;
 	int rv;
+	int i;
 	bool debug = 0;
 
 	if (priv->tx_queue[qid]) {
@@ -667,7 +668,7 @@ static int onic_init_tx_queue(struct onic_private *priv, u16 qid)
 	}
 
 	/* alloc pages */
-	for (int i = 0; i < real_count; ++i) {
+	for (i = 0; i < real_count; ++i) {
 		struct page *pg = dev_alloc_pages(0);
 
 		if (!pg) {
