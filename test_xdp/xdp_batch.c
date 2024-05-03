@@ -7,7 +7,7 @@
 		__attribute__((section(NAME), used))
 #endif
 
-//#define DEBUG 1
+#define DEBUG 0
 
 typedef struct s_meta {
 	//unsigned short len;
@@ -42,13 +42,13 @@ int xdp_pass(struct xdp_md *ctx)
 		#endif
 		return XDP_DROP + (XDP_DROP << 4);
 	}
-
+        /*
 	if (data + meta->offset > data_end) {
 		#if DEBUG
 			bpf_printk("eth2 offset too big\n");
 		#endif
 		return XDP_PASS + (XDP_DROP << 4);
-	}
+	}*/
 
 	struct ethhdr *eth2 = md + meta->offset;
 	if (md + meta->offset + sizeof(*eth2) > data_end) {
