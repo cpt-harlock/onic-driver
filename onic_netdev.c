@@ -306,7 +306,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 			curr_data = data;
 
-			int act_loop = 0;
 			// if metadata is enabled, it means we have a batch of 2 packets
 			if (priv->metadata_en) {
 				metadata_size = METADATA_SIZE;
