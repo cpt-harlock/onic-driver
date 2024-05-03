@@ -249,22 +249,41 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	}
 
 	// main processing loop for rx_poll
+        // main processing loop for rx_poll
+	// kernel drop 37   Mpps
+	// xdp drop    33.3 Mpps  (prefetchw)
+	// xdp drop      21 Mpps  (NO prefetchw)
+	// xdp pass     6.2 Mpps  (prefetchw + off)
+	// xdp pass     4.6 Mpps  (NO prefetchw)
+	// kernel pass  4.6 Mpps  (prefetchw +off)
+	// kernel pass  3.8 Mpps  (NO prefetchw)
+	//
+	//
+	// Batch
+	// kernel pass   4.3 Mpps  (prefetchw +off)
+	// xdp drop     35.5 Mpps  (prefetchw +off)
+	// xdp pass      4.3 Mpps  (prefetchw +off)
+	
 	while ((cmpl_ring->next_to_clean != cmpl_stat.pidx)) {
 		struct onic_rx_buffer	*buf;
 		struct sk_buff			*skb;
 		struct bpf_prog			*xdp_prog;
-		int						len;
+		int    len;
 
 		buf = &q->buffer[desc_ring->next_to_clean];
 		u8 *data;
 		t_meta	*metadata = NULL;
+		prefetchw(page_address(buf->pg)+buf->offset);
+
 		if (priv->metadata_en) {
 			len = cmpl.pkt_len - METADATA_SIZE;
 			data = (u8 *)(page_address(buf->pg) + buf->offset + METADATA_SIZE);
 			metadata = (t_meta *)(page_address(buf->pg) + buf->offset);
 			//len += metadata->len; // TODO: REMOVE -> WARNING: this is not correct
-			pr_info("metadata: %x:%u\n", metadata->offset, metadata->offset);
-			pr_info("len: %d\n", len);
+			if (debug) {
+				pr_info("metadata: %x:%u\n", metadata->offset, metadata->offset);
+				pr_info("len: %d\n", len);
+			}
 		} else {
 			len = cmpl.pkt_len;
 			data = (u8 *)(page_address(buf->pg) + buf->offset);
@@ -283,6 +302,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			u32 all_act;
 			u32 act;
 			int metadata_size;
+			int act_loop = 0;
 
 			curr_data = data;
 
@@ -290,12 +310,14 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			// if metadata is enabled, it means we have a batch of 2 packets
 			if (priv->metadata_en) {
 				metadata_size = METADATA_SIZE;
+				curr_len = metadata->offset;
 				desc_ring->xdp_packets +=2;
 				// take as current length the one pointed out by the metadata
 				curr_len = metadata->offset;
 			} else {
 				// otherwise, we have a single packet
 				metadata_size = 0;
+				curr_len = len;
 				desc_ring->xdp_packets++;
 				curr_len = len;
 			}
@@ -309,16 +331,21 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			// the entire bunch of packets is processed by the XDP program
 			all_act = bpf_prog_run_xdp(xdp_prog, &xdp);
 
-			pr_info("all_act: %x\n", all_act);
-
-
 			// looping over responses from the XDP program
+			if (debug) {
+				pr_info("all_act: %x\n", all_act);
+			}
+			curr_data = data;
+
 			while (act_loop < 2)
 			{
 				// extract the action from the response, first 4 bits
 				act = all_act & 0xF;
 				all_act >>= 4;
-				//pr_info("act: %x\n", act);
+
+				if (debug) {
+					pr_info("act: %x\n", act);
+				}
 
 				switch (act) {
 					case XDP_PASS:
@@ -356,13 +383,11 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					if (delta != 0) {
 						pr_err("delta != 0 not implemented!!\n");
 						rv = -ENOMEM;
-						act_loop = -1;
 						break;
 					}
 					skb = napi_alloc_skb(napi, curr_len);
 					if (!skb) {
 						rv = -ENOMEM;
-						act_loop = -1;
 						break;
 					}
 					skb_put_data(skb, curr_data, curr_len);
@@ -372,7 +397,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					rv = napi_gro_receive(napi, skb);
 					if (rv < 0) {
 						netdev_err(q->netdev, "napi_gro_receive, err = %d", rv);
-						act_loop = -1;
 						break;
 					}
 				}
@@ -440,6 +464,9 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 		if (priv->metadata_en) {
 			priv->netdev_stats.rx_packets +=2;
+		}
+		else {
+			priv->netdev_stats.rx_packets++;
 		}
 		priv->netdev_stats.rx_bytes += len;
 
