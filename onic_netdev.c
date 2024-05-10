@@ -273,7 +273,10 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		buf = &q->buffer[desc_ring->next_to_clean];
 		u8 *data;
 		t_meta	*metadata = NULL;
+		//prefetchw(page_address(buf->pg));
 		prefetchw(page_address(buf->pg)+buf->offset);
+		//prefetchw(page_address(buf->pg)+buf->offset+64);
+		//prefetch_range(page_address(buf->pg)+buf->offset,cmpl.pkt_len);
 
 		if (priv->metadata_en) {
 			len = cmpl.pkt_len - METADATA_SIZE;
@@ -290,7 +293,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		}
 
 		//XDP processing (from virtio)
-		xdp_drop_flag=false;
 		//rcu_read_lock();
 		xdp_prog = READ_ONCE(desc_ring->xdp_prog);
 
@@ -338,6 +340,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 			while (act_loop < 2)
 			{
+				xdp_drop_flag=false;
 				// extract the action from the response, first 4 bits
 				act = all_act & 0xF;
 				all_act >>= 4;

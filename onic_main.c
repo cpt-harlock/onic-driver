@@ -14,6 +14,7 @@
  * The full GNU General Public License is included in this distribution in
  * the file called "COPYING".
  */
+#include <asm-generic/errno-base.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/types.h>
@@ -138,6 +139,7 @@ static int onic_xdp_setup(struct net_device *dev, struct bpf_prog *prog)
         //int i, frame_size = dev->mtu + ETH_HLEN + ETH_FCS_LEN + VLAN_HLEN;
         int i; 
 	struct onic_private *adapter = netdev_priv(dev);
+	if (adapter==NULL) return -EINVAL;
 	struct bpf_prog *old_prog;
 
 	//if (adapter->flags & IXGBE_FLAG_SRIOV_ENABLED)
@@ -159,11 +161,13 @@ static int onic_xdp_setup(struct net_device *dev, struct bpf_prog *prog)
 	//}
 
 	old_prog = xchg(&adapter->xdp_prog, prog);
-	for (i = 0; i < adapter->num_rx_queues; i++)
+	for (i = 0; i < adapter->num_rx_queues; i++) {
 		xchg(&adapter->rx_queue[i]->desc_ring.xdp_prog, adapter->xdp_prog);
+	}
 
-	if (old_prog)
+	if (old_prog)  
 		bpf_prog_put(old_prog);
+	
 
 	return 0;
 }
@@ -190,7 +194,6 @@ static int onic_xdp(struct net_device *dev, struct netdev_bpf *xdp)
 {
 	
 	//struct onic_private *adapter = netdev_priv(dev);
-
 	switch (xdp->command) {
 	case XDP_SETUP_PROG:
 		return onic_xdp_setup(dev, xdp->prog);

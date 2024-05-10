@@ -317,8 +317,6 @@ static void onic_get_ethtool_stats(struct net_device *netdev,
             u64 *data)
 {
     struct onic_private *priv = netdev_priv(netdev);
-    if (!priv) return;
-
     struct onic_hardware *hw = &priv->hw;
     struct pci_dev *pdev = priv->pdev;
     struct onic_rx_queue *q = NULL;
