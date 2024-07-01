@@ -20,6 +20,7 @@
 
 #include "onic.h"
 #include "onic_register.h"
+#include <linux/version.h>
 
 extern const char onic_drv_name[];
 extern const char onic_drv_ver[];
@@ -282,10 +283,10 @@ static void onic_get_drvinfo(struct net_device *netdev,
 	printk("onic_get_drvinfo\n");
 	struct onic_private *priv = netdev_priv(netdev);
 
-	strlcpy(drvinfo->driver, onic_drv_name, sizeof(drvinfo->driver));
-	strlcpy(drvinfo->version, onic_drv_ver,
+	strscpy(drvinfo->driver, onic_drv_name, sizeof(drvinfo->driver));
+	strscpy(drvinfo->version, onic_drv_ver,
 		sizeof(drvinfo->version));
-	strlcpy(drvinfo->bus_info, pci_name(priv->pdev),
+	strscpy(drvinfo->bus_info, pci_name(priv->pdev),
 		sizeof(drvinfo->bus_info));
 }
 
@@ -421,9 +422,15 @@ static u32 onic_get_rxfh_key_size(struct net_device *netdev)
 	return -EINVAL;
 }
 */
-static int onic_get_rxfh(struct net_device *dev, u32 *ring_index, u8 *key,
-		u8 *hfunc)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0)
+static int onic_get_rxfh(struct net_device *dev, u32 *indir, u8 *key, u8 *hfunc)
+#else
+static int onic_get_rxfh(struct net_device *dev, struct ethtool_rxfh_param* param) 
+#endif
 {
+	u8 *hfunc = &param->hfunc;
+	u32 *ring_index = param->indir;
+	u8 *key = param->key;
 	printk("onic_get_rxfh\n");
 	printk("ring_index: %p, key: %p, hfunc: %p\n", ring_index, key, hfunc);
 	struct onic_private *priv = netdev_priv(dev);
@@ -457,10 +464,17 @@ static int onic_get_rxfh(struct net_device *dev, u32 *ring_index, u8 *key,
 	return 0;
 }
 
-static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index,
-			    const u8 *key, const u8 hfunc)
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0)
+static int onic_set_rxfh(struct net_device *dev, u32 *indir, u8 *key, u8 hfunc) 
+#else
+static int onic_set_rxfh(struct net_device *dev, struct ethtool_rxfh_param *param, struct netlink_ext_ack *ack ) 
+#endif
 {
 
+	u8 *hfunc = &param->hfunc;
+	u32 *ring_index = param->indir;
+	u8 *key = param->key;
 	printk("onic_set_rxfh\n");
 	printk("ring_index: %p, key: %p, hfunc: %u\n", ring_index, key, hfunc);
 	struct onic_private *priv = netdev_priv(dev);

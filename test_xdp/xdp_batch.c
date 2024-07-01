@@ -14,6 +14,9 @@ typedef struct s_meta {
 	unsigned short offset;
 }	t_meta;
 
+__attribute__((__always_inline__))
+static inline bool packet_process(struct ethhdr *ethhdr, ) {
+}
 
 __section("xdp_prog")
 int xdp_pass(struct xdp_md *ctx)
@@ -59,8 +62,10 @@ int xdp_pass(struct xdp_md *ctx)
 	}
 	//bpf_printk("yay");
 
-
-	return XDP_PASS + (XDP_PASS << 4);
+	int r1 = packet_process(eth1,meta->offset);
+	int r2 = packet_process(eth2,data_end-eth2);
+	return r1 + (r2 <<4); 
+	//return XDP_PASS + (XDP_PASS << 4);
 }
 
 char __license[] __section("license") = "GPL";
