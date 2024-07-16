@@ -423,14 +423,15 @@ static u32 onic_get_rxfh_key_size(struct net_device *netdev)
 }
 */
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0)
-static int onic_get_rxfh(struct net_device *dev, u32 *indir, u8 *key, u8 *hfunc)
+static int onic_get_rxfh(struct net_device *dev, u32 *ring_index, u8 *key, u8 *hfunc)
+{
 #else
 static int onic_get_rxfh(struct net_device *dev, struct ethtool_rxfh_param* param) 
-#endif
 {
 	u8 *hfunc = &param->hfunc;
 	u32 *ring_index = param->indir;
 	u8 *key = param->key;
+#endif
 	printk("onic_get_rxfh\n");
 	printk("ring_index: %p, key: %p, hfunc: %p\n", ring_index, key, hfunc);
 	struct onic_private *priv = netdev_priv(dev);
@@ -466,15 +467,17 @@ static int onic_get_rxfh(struct net_device *dev, struct ethtool_rxfh_param* para
 
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0)
-static int onic_set_rxfh(struct net_device *dev, u32 *indir, u8 *key, u8 hfunc) 
+static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index, const u8 *key, const u8 hfunc) 
+{
 #else
 static int onic_set_rxfh(struct net_device *dev, struct ethtool_rxfh_param *param, struct netlink_ext_ack *ack ) 
-#endif
 {
+
 
 	u8 *hfunc = &param->hfunc;
 	u32 *ring_index = param->indir;
 	u8 *key = param->key;
+#endif
 	printk("onic_set_rxfh\n");
 	printk("ring_index: %p, key: %p, hfunc: %u\n", ring_index, key, hfunc);
 	struct onic_private *priv = netdev_priv(dev);
