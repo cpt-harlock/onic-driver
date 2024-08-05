@@ -41,19 +41,19 @@ static inline void biflow(struct flow_ctx_table_key *flow_key){
 
 }
 
-struct bpf_map_def SEC("maps") tx_port = {
-	.type = BPF_MAP_TYPE_DEVMAP,
-	.key_size = sizeof(int),
-	.value_size = sizeof(int),
-	.max_entries = 10,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_DEVMAP);
+	__uint(max_entries, 10);
+	__type(key, int);
+	__type(value, int);
+} tx_port SEC("maps");
 
-struct bpf_map_def SEC("maps") flow_ctx_table = {
-	.type = BPF_MAP_TYPE_HASH,
-	.key_size = sizeof(struct flow_ctx_table_key),
-	.value_size = sizeof(struct flow_ctx_table_leaf),
-	.max_entries = 1024,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_DEVMAP);
+	__uint(max_entries, 1024);
+	__type(key, struct flow_ctx_table_key);
+	__type(value, struct flow_ctx_table_leaf);
+} flow_ctx_table SEC("maps");
 
 
 SEC("xdp_prog")

@@ -1,20 +1,19 @@
 #include <linux/bpf.h>
 #include <bpf/bpf_helpers.h>
 
-struct bpf_map_def SEC("maps") my_map = {
-	.type = BPF_MAP_TYPE_ARRAY,
-	.key_size = sizeof(int),
-	.value_size = sizeof(__u32),
-	.max_entries = 4,
-};
-
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__uint(max_entries, 1);
+	__type(key, __u32);
+	__type(value, __u32);
+} my_map SEC("maps");
 
 #ifndef __section
 # define __section(NAME)                  \
 	__attribute__((section(NAME), used))
 #endif
 
-__section("xdp")
+SEC("xdp")
 int xdp_drop(struct xdp_md *ctx)
 {
 	__u32 key = XDP_DROP; /* XDP_DROP = 1 */

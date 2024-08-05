@@ -1,6 +1,6 @@
 #include <linux/bpf.h>
 #include <linux/if_ether.h>
-//#include <bpf/bpf_helpers.h>
+#include <bpf/bpf_helpers.h>
 
 #ifndef __section
 # define __section(NAME)                  \
@@ -15,7 +15,8 @@ typedef struct s_meta {
 }	t_meta;
 
 __attribute__((__always_inline__))
-static inline bool packet_process(struct ethhdr *ethhdr, ) {
+static inline int packet_process(struct ethhdr *ethhdr, unsigned int len) {
+	return 0;
 }
 
 __section("xdp_prog")
@@ -63,7 +64,7 @@ int xdp_pass(struct xdp_md *ctx)
 	//bpf_printk("yay");
 
 	int r1 = packet_process(eth1,meta->offset);
-	int r2 = packet_process(eth2,data_end-eth2);
+	int r2 = packet_process(eth2,data_end-(void*)eth2);
 	return r1 + (r2 <<4); 
 	//return XDP_PASS + (XDP_PASS << 4);
 }
