@@ -37,6 +37,7 @@
 #include "onic_netdev.h"
 #include "onic_ioctl.h"
 #include "onic_pagepool.h"
+#include "onic_register.h"
 
 #undef CMS_SUPPORT    /* Need CMS IP in the design @320000 offset */
 
@@ -363,6 +364,12 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 		dev_err(&pdev->dev, "Failed to create pagepool");
 		goto clear_interrupt;
 	}
+
+
+	// reset the device alternate function
+	onic_write_reg(&(priv->hw), P250_CONTROL_REG, 0);
+	onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 0);
+	priv->metadata_en = 0;
 	return 0;
 
 clear_interrupt:
