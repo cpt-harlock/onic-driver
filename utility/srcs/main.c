@@ -15,6 +15,11 @@ int	command_device(t_options *o, int fd)
 			if (err)
 				perror("Failed to enable device");
 			return (err);
+		case 2:
+			err = ioctl(fd, ONIC_IOCTL_ENABLE_HW);
+			if (err)
+				perror("Failed to enable device");
+			return (err);
 		default:
 			printf("Invalid command\n");
 			return (1);

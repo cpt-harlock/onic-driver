@@ -69,7 +69,7 @@ int	set_write(t_options *o, char **args, size_t *i)
 char	*flags_usage[] = {
 	"-h", "prints the usage",
 	"-d", "the device to interact with",
-	"-c", "the command to disable/enable (0/1)",
+	"-c", "the command to disable/enable/enable_hw (0/1/2)",
 	"-t", "the memory target to interact with",
 	"-w", "the value to write to the memory target",
 	NULL, NULL
