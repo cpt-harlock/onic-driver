@@ -5,6 +5,7 @@
 #define ONIC_IOCTL_MAGIC 'o'
 #define ONIC_IOCTL_ENABLE  _IO(ONIC_IOCTL_MAGIC, 0)
 #define ONIC_IOCTL_DISABLE _IO(ONIC_IOCTL_MAGIC, 1)
+#define ONIC_IOCTL_ENABLE_HW  _IO(ONIC_IOCTL_MAGIC, 2)
 
 int onic_ioctl_enable(struct net_device *netdev);
 

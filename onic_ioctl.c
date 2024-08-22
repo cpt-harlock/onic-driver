@@ -78,6 +78,12 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 0);
 		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 0);
 		priv->metadata_en = 0;
+	case ONIC_IOCTL_ENABLE_HW:
+		pr_info("IOCTL ENABLE HW\n");
+		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 1);
+		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 3);
+		//priv->metadata_en = 1;
+		break;
 		break;
 	default:
 		pr_info("IOCTL default\n");
