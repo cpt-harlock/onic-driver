@@ -274,7 +274,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		u8 *data;
 		t_meta	*metadata = NULL;
 		//prefetchw(page_address(buf->pg));
-		prefetchw(page_address(buf->pg)+buf->offset);
+		// prefetchw(page_address(buf->pg)+buf->offset);
 		//prefetchw(page_address(buf->pg)+buf->offset+64);
 		//prefetch_range(page_address(buf->pg)+buf->offset,cmpl.pkt_len);
 
@@ -357,7 +357,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					case XDP_TX:
 						desc_ring->xdp_tx++;
 						delta = 0; // TODO
-
 						onic_xmit_xdp_frame_differed(q->netdev, qid, curr_data, curr_len, buf);
 						xdp_drop_flag = true;
 						break ;
@@ -407,6 +406,9 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					curr_data += metadata->offset;
 					curr_len = len - metadata->offset;
 				} else {
+					// set the data pointer to the updated position after XDP processing
+					len -= (xdp.data - (void*)(data));
+					data = xdp.data;
 					// leave the loop after processing one packet
 					break;
 				}
