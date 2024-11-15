@@ -14,7 +14,7 @@ DEFINE_MUTEX(pagepool_lock);
 static int pidx = 0;
 // index of the next page to be consumed
 static int cidx = 0;
-static struct task_struct* refill_thread; 
+static struct task_struct* refill_thread = NULL; 
 
 
 
@@ -50,14 +50,17 @@ int pagepool_init(struct onic_private *priv)
 void pagepool_exit(void)
 {
 	int i;
+	printk(KERN_INFO "Exiting pagepool\n");
+	kthread_stop(refill_thread);
 	for (i = 0; i < PAGEPOOL_SIZE; i++) {
 		if (pagepool_buffer[i].page) {
+			// Unmap the page
+			printk(KERN_INFO "Freeing page %d\n", i);
 			__free_page(pagepool_buffer[i].page);
 		}
 	}
 	//mutex_destroy(&pagepool_lock);
 	// stop the refill thread
-	kthread_stop(refill_thread);
 }
 
 // kthread fuction to refill the pagepool
