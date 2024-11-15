@@ -40,6 +40,8 @@ int pagepool_init(struct onic_private *priv)
 	}
 	// start the refill thread
 	refill_thread = kthread_run(pagepool_refill, priv, "pagepool_refill");
+	get_task_struct(refill_thread);
+	wake_up_process(refill_thread);
 	if (IS_ERR(refill_thread)) {
 		printk(KERN_ERR "Failed to start pagepool_refill thread\n");
 		return PTR_ERR(refill_thread);
@@ -57,6 +59,7 @@ void pagepool_exit(void)
 	if (refill_thread) {
 		printk(KERN_INFO "Stopping refill thread\n");
 		kthread_stop(refill_thread);
+		put_task_struct(refill_thread);
 	}
 	// free all the pages
 	printk(KERN_INFO "Freeing all pages\n");
@@ -112,7 +115,7 @@ int pagepool_refill(void* data) {
 			}
 			//mutex_unlock(&pagepool_lock);
 		}
-		msleep(1);
+		msleep(100);
 	}
 	return 0;
 }
@@ -120,7 +123,7 @@ int pagepool_refill(void* data) {
 pagepool_entry_t pagepool_get(struct onic_private *priv)
 {
 
-	while (pidx == cidx) {
+	while (pidx == cidx && pagepool_buffer[pidx].page == NULL) {
 	}
 	pagepool_entry_t ret = pagepool_buffer[cidx];
 	cidx = (cidx + 1) % PAGEPOOL_SIZE;
