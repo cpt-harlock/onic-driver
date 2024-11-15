@@ -1,5 +1,7 @@
 #include "onic_pagepool.h"
 #include <linux/netdevice.h>
+#include <linux/pci.h>
+
 
 //TODO:
 // 1. compare and swap to get a page from the pool
@@ -68,37 +70,26 @@ int pagepool_refill(void) {
 	return 0;
 }
 
-struct page *pagepool_get_page(void)
+pagepool_entry_t pagepool_get(struct onic_private *priv)
 {
 
+	// Allocate ret value
+	struct pagepool_entry ret;
 	// Allocate new page
-	
-		q->buffer[i].pg = pg;
-		q->buffer[i].offset = XDP_PACKET_HEADROOM;  
+	struct page *page = dev_alloc_pages(0);
+	if (!page) {
+		printk(KERN_ERR "Failed to allocate page\n");
+		ret.page = NULL;
+		return ret;
 	}
-
-	/* map pages and initialize descriptors */
-	for (i = 0; i < real_count; ++i) {
-		u8 *desc_ptr = ring->desc + QDMA_C2H_ST_DESC_SIZE * i;
-		struct qdma_c2h_st_desc desc;
-		struct page *pg = q->buffer[i].pg;
-		unsigned int offset = q->buffer[i].offset;
-
-		//desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
-		//			     DMA_FROM_DEVICE);
-		// Map bidirectionally for XDP
-		desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
-					     DMA_BIDIRECTIONAL);
-		desc.dst_addr += offset;
-
-		qdma_pack_c2h_st_desc(desc_ptr, &desc);
-	// TODO: compare and swap
-	struct page* ret = NULL;
-	mutex_lock(&pagepool_lock);
-	if (cidx != pidx) {
-		ret = pagepool_buffer[cidx++].page;
-		cidx = cidx % PAGEPOOL_SIZE;
+	ret.page = page;
+	// Map the page to a dma address
+	ret.dma_addr = dma_map_page(&priv->pdev->dev, page, 0, PAGE_SIZE, DMA_BIDIRECTIONAL);
+	if (ret.dma_addr == DMA_MAPPING_ERROR) {
+		printk(KERN_ERR "Failed to map page\n");
+		__free_page(page);
+		ret.page = NULL;
+		return ret;
 	}
-	mutex_unlock(&pagepool_lock);
 	return ret;
 }

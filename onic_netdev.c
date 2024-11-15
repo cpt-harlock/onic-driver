@@ -375,7 +375,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 							rx_dma_addr = *((dma_addr_t*)(rx_desc));
 							first_xdp = false;
 							// get a new page already mapped
-							struct pagepool_entry pg_entry = pagepool_get();
+							struct pagepool_entry pg_entry = pagepool_get(priv);
 							// crafring new descriptor
 							struct qdma_c2h_st_desc new_desc;
 							new_desc.dst_addr = pg_entry.dma_addr + XDP_PACKET_HEADROOM; 
