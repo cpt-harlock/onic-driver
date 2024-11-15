@@ -6,10 +6,11 @@
 
 typedef struct pagepool_entry {
 	struct page* page;
+	dma_addr_t dma_addr;
 } pagepool_entry_t;
 
 int pagepool_init(void);
-struct page* pagepool_get_page(void);
+struct pagepool_entry pagepool_get(void);
 void pagepool_exit(void);
 int pagepool_refill(void);
 #endif

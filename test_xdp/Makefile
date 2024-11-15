@@ -17,6 +17,8 @@ help:
 all: $(OBJS)
 $(OBJS): %.o: %.c
 	clang -O2 -g -Wall -target bpf -c $< -o $@
+%.bpf.o: %.bpf.c
+	clang -O2 -g -Wall -target bpf -c $< -o $@
 install-gen:
 	sudo ip link set enp1s0 xdpgeneric obj xdp_drop.o sec xdp_prog
 install:

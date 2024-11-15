@@ -26,7 +26,8 @@
 #include "qdma_access/qdma_register.h"
 #include "onic.h"
 #include "onic_pagepool.h"
-
+#include "qdma_export.h"
+#define ONIC_TX_BATCH_SIZE  32
 #define ONIC_RX_DESC_STEP 256
 #if __has_attribute(__fallthrough__)
 #define fallthrough                    __attribute__((__fallthrough__))
@@ -186,6 +187,9 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	struct onic_ring *cmpl_ring = &q->cmpl_ring;
 	struct qdma_c2h_cmpl cmpl;
 	struct qdma_c2h_cmpl_stat cmpl_stat;
+	struct onic_rx_buffer old_buff;
+	dma_addr_t rx_dma_addr;
+	u8* rx_desc;
 	u8 *cmpl_ptr;
 	u8 *cmpl_stat_ptr;
 	u32 color_stat;
@@ -202,6 +206,8 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	for (i = 0; i < priv->num_tx_queues; i++)
 		onic_tx_clean(priv->tx_queue[i]);
 
+	// getting ptr to first completion descriptor to clear
+	// recall that this is used to signal rx packets
 	cmpl_ptr =
 		cmpl_ring->desc + QDMA_C2H_CMPL_SIZE * cmpl_ring->next_to_clean;
 	cmpl_stat_ptr =
@@ -209,6 +215,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 	qdma_unpack_c2h_cmpl(&cmpl, cmpl_ptr);
 	qdma_unpack_c2h_cmpl_stat(&cmpl_stat, cmpl_stat_ptr);
+	
 
 	color_stat = cmpl_stat.color;
 	if (debug)
@@ -265,11 +272,15 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	// xdp drop     35.5 Mpps  (prefetchw +off)
 	// xdp pass      4.3 Mpps  (prefetchw +off)
 	
+	// PIDX of completion ring is written by the NIC
+	// we process RX packets until we catch up with the PIDX
 	while ((cmpl_ring->next_to_clean != cmpl_stat.pidx)) {
 		struct onic_rx_buffer	*buf;
 		struct sk_buff			*skb;
 		struct bpf_prog			*xdp_prog;
 		int    len;
+		// getting current rx descriptor
+		rx_desc = (desc_ring->desc + sizeof(struct qdma_c2h_st_desc) * desc_ring->next_to_clean);
 
 		buf = &q->buffer[desc_ring->next_to_clean];
 		u8 *data;
@@ -361,25 +372,27 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					case XDP_TX:
 						//pr_info("XDP_TX %i\n", act_loop);
 						if (first_xdp) {
+							rx_dma_addr = *((dma_addr_t*)(rx_desc));
 							first_xdp = false;
-							// save dma address from descriptor
-							dma_addr_t curr_dma_addr = desc_ring->desc[desc_ring->next_to_clean * QDMA_C2H_ST_DESC_SIZE];
-							// next dma address
-							dma_addr_t next_dma_addr = desc_ring->desc[desc_ring->next_to_use * QDMA_C2H_ST_DESC_SIZE];
-							// swap the dma addresses with the next descriptor
-							desc_ring->desc[desc_ring->next_to_clean * QDMA_C2H_ST_DESC_SIZE] = next_dma_addr;
-							desc_ring->desc[desc_ring->next_to_use * QDMA_C2H_ST_DESC_SIZE] = curr_dma_addr;
-
-							// get tx queue
-							struct onic_tx_queue *q = priv->tx_queue[qid];
-							struct page *pg = buf->pg;
-							buf->pg = q->buffer[desc_ring->next_to_use].pg;
-							q->buffer[desc_ring->next_to_use].pg = pg;
-							// set the data pointer to the updated position after XDP processing
+							// get a new page already mapped
+							struct pagepool_entry pg_entry = pagepool_get();
+							// crafring new descriptor
+							struct qdma_c2h_st_desc new_desc;
+							new_desc.dst_addr = pg_entry.dma_addr + XDP_PACKET_HEADROOM; 
+							// save new descriptor
+							qdma_pack_c2h_st_desc(rx_desc, &new_desc);	
+							// save old buff
+							old_buff.offset = buf->offset;
+							old_buff.pg = buf->pg;
+							old_buff.time_stamp = buf->time_stamp;
+							// modify corresponding buffer
+							buf->pg = pg_entry.page;
+							buf->offset = XDP_PACKET_HEADROOM;
 						}
 						desc_ring->xdp_tx++;
 						delta = 0; // TODO
-						onic_xmit_xdp_frame_differed(q->netdev, qid, curr_data, curr_len, buf);
+						// Passing old_buff (that will be freed later 
+						onic_xmit_xdp_frame_differed(q->netdev, qid, curr_data, curr_len, &old_buff, rx_dma_addr);
 						xdp_drop_flag = true;
 						break ;
 					//default:
@@ -496,6 +509,8 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		}
 		priv->netdev_stats.rx_bytes += len;
 
+		// increase rx descriptor ring tail (that "corresponds" to the CIDX 
+		// of the completion ring written by the NIC)
 		onic_ring_increment_tail(desc_ring);
 
 		if (debug)
@@ -516,6 +531,8 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			onic_rx_refill(q);
 		}
 
+		// Increase the completion ring tail (the CIDX, 
+		// which for this ring is actually managed by software)
 		onic_ring_increment_tail(cmpl_ring);
 
 		if (debug)
@@ -1034,6 +1051,7 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsign
 	struct onic_ring *ring;
 	struct qdma_h2c_st_desc desc;
 	u8 *desc_ptr;
+	static uint64_t send_counter = 0;
 	//int rv;
 
 	bool debug = 1;
@@ -1047,10 +1065,9 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsign
 			netdev_info(dev, "ring is full");
 		return NETDEV_TX_BUSY;
 	}
-	// swap old buffer page with new buffer page
-	//struct page *pg = buf->pg;
-	//buf->pg = q->buffer[ring->next_to_use].pg;
-	//q->buffer[ring->next_to_use].pg = pg;
+	
+	// use for further cleaning
+	q->buffer[ring->next_to_use].pg = buf->pg;
 
 
 	//dma_addr = dma_map_single(&priv->pdev->dev, data, len, DMA_TO_DEVICE);
@@ -1078,7 +1095,9 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsign
 	
 	onic_ring_increment_head(ring);
 	wmb();
-	onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
+	send_counter++;	
+	if (send_counter % ONIC_TX_BATCH_SIZE == 0)
+		onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
 //#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
 //	if (onic_ring_full(ring) || !netdev_xmit_more()) {
 //#elif defined(RHEL_RELEASE_CODE) 

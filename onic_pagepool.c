@@ -70,6 +70,28 @@ int pagepool_refill(void) {
 
 struct page *pagepool_get_page(void)
 {
+
+	// Allocate new page
+	
+		q->buffer[i].pg = pg;
+		q->buffer[i].offset = XDP_PACKET_HEADROOM;  
+	}
+
+	/* map pages and initialize descriptors */
+	for (i = 0; i < real_count; ++i) {
+		u8 *desc_ptr = ring->desc + QDMA_C2H_ST_DESC_SIZE * i;
+		struct qdma_c2h_st_desc desc;
+		struct page *pg = q->buffer[i].pg;
+		unsigned int offset = q->buffer[i].offset;
+
+		//desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
+		//			     DMA_FROM_DEVICE);
+		// Map bidirectionally for XDP
+		desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
+					     DMA_BIDIRECTIONAL);
+		desc.dst_addr += offset;
+
+		qdma_pack_c2h_st_desc(desc_ptr, &desc);
 	// TODO: compare and swap
 	struct page* ret = NULL;
 	mutex_lock(&pagepool_lock);
