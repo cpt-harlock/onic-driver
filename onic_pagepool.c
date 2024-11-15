@@ -14,22 +14,36 @@ DEFINE_MUTEX(pagepool_lock);
 static int pidx = 0;
 // index of the next page to be consumed
 static int cidx = 0;
+static struct task_struct* refill_thread; 
 
 
 
-int pagepool_init(void)
+int pagepool_init(struct onic_private *priv)
 {
 	cidx = 0;
 	int i;
-	for (i = 0; i < PAGEPOOL_SIZE < 1; i++) {
+	for (i = 0; i < PAGEPOOL_SIZE; i++) {
 		pagepool_buffer[i].page = dev_alloc_pages(0);
 		if (!pagepool_buffer[i].page) {
 			printk(KERN_ERR "Failed to allocate page\n");
 			return -ENOMEM;
 		}
+		// Map the page to a dma address
+		pagepool_buffer[i].dma_addr = dma_map_page(&priv->pdev->dev, pagepool_buffer[i].page, 0, PAGE_SIZE, DMA_BIDIRECTIONAL);
+		if (pagepool_buffer[i].dma_addr == DMA_MAPPING_ERROR) {
+			printk(KERN_ERR "Failed to map page\n");
+			__free_page(pagepool_buffer[i].page);
+			return -ENOMEM;
+		}
 	}
-	mutex_init(&pagepool_lock);
-	pidx = PAGEPOOL_SIZE-1;
+	// start the refill thread
+	refill_thread = kthread_run(pagepool_refill, priv, "pagepool_refill");
+	if (IS_ERR(refill_thread)) {
+		printk(KERN_ERR "Failed to start pagepool_refill thread\n");
+		return PTR_ERR(refill_thread);
+	}
+
+	pidx = 0;
 	return 0;
 }
 
@@ -41,31 +55,51 @@ void pagepool_exit(void)
 			__free_page(pagepool_buffer[i].page);
 		}
 	}
-	mutex_destroy(&pagepool_lock);
+	//mutex_destroy(&pagepool_lock);
+	// stop the refill thread
+	kthread_stop(refill_thread);
 }
 
-int pagepool_refill(void) {
-	int size = 0;
-	if (pidx != cidx) {
-		if (pidx > cidx) {
-			size = pidx - cidx;
-		} else {
-			size = (PAGEPOOL_SIZE - cidx) + pidx;
-		}
-	}
-	if (size < PAGEPOOL_REFILL_THRESHOLD) {
-		mutex_lock(&pagepool_lock);
-		int i;
-		for (i = 0; i < (PAGEPOOL_SIZE - size) - 1; i++) {
-			pagepool_buffer[pidx].page = dev_alloc_pages(0);
-			if (!pagepool_buffer[pidx].page) {
-				printk(KERN_ERR "Failed to allocate page\n");
-				mutex_unlock(&pagepool_lock);
-				return -ENOMEM;
+// kthread fuction to refill the pagepool
+int pagepool_refill(void* data) {
+	// size to be refilled
+	struct onic_private *priv = (struct onic_private*)data;
+	while (true) {
+		int size = 0;
+		// pidx == cidx means the pagepool is full
+		if (pidx != cidx) {
+			if (pidx > cidx) {
+				size = PAGEPOOL_SIZE - (pidx - cidx);
+			} else {
+				size = cidx - pidx;
 			}
-			pidx = (pidx + 1) % PAGEPOOL_SIZE;
 		}
-		mutex_unlock(&pagepool_lock);
+		if (size >= PAGEPOOL_REFILL_THRESHOLD) {
+			//mutex_lock(&pagepool_lock);
+			int i;
+			for (i = 0; i < size; i++) {
+				pagepool_buffer[pidx].page = dev_alloc_pages(0);
+				if (!pagepool_buffer[pidx].page) {
+					printk(KERN_ERR "Failed to allocate page\n");
+					break;
+					//mutex_unlock(&pagepool_lock);
+					//return -ENOMEM;
+				}
+				// Map the page to a dma address
+				pagepool_buffer[pidx].dma_addr = dma_map_page(&priv->pdev->dev, pagepool_buffer[pidx].page, 0, PAGE_SIZE, DMA_BIDIRECTIONAL);
+				if (pagepool_buffer[pidx].dma_addr == DMA_MAPPING_ERROR) {
+					printk(KERN_ERR "Failed to map page\n");
+					__free_page(pagepool_buffer[pidx].page);
+					pagepool_buffer[pidx].page = NULL;
+					break;
+					//mutex_unlock(&pagepool_lock);
+					//return -ENOMEM;
+				}
+				pidx = (pidx + 1) % PAGEPOOL_SIZE;
+			}
+			//mutex_unlock(&pagepool_lock);
+		}
+		msleep(1);
 	}
 	return 0;
 }
@@ -73,23 +107,9 @@ int pagepool_refill(void) {
 pagepool_entry_t pagepool_get(struct onic_private *priv)
 {
 
-	// Allocate ret value
-	struct pagepool_entry ret;
-	// Allocate new page
-	struct page *page = dev_alloc_pages(0);
-	if (!page) {
-		printk(KERN_ERR "Failed to allocate page\n");
-		ret.page = NULL;
-		return ret;
+	while (pidx == cidx) {
 	}
-	ret.page = page;
-	// Map the page to a dma address
-	ret.dma_addr = dma_map_page(&priv->pdev->dev, page, 0, PAGE_SIZE, DMA_BIDIRECTIONAL);
-	if (ret.dma_addr == DMA_MAPPING_ERROR) {
-		printk(KERN_ERR "Failed to map page\n");
-		__free_page(page);
-		ret.page = NULL;
-		return ret;
-	}
+	pagepool_entry_t ret = pagepool_buffer[cidx];
+	cidx = (cidx + 1) % PAGEPOOL_SIZE;
 	return ret;
 }

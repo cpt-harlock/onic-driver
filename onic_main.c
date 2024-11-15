@@ -360,7 +360,7 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 		}
 	}
 	//return register_btf_kfunc_id_set(BPF_PROG_TYPE_XDP, &bpf_task_kfunc_set); 
-	if (pagepool_init() != 0) {
+	if (pagepool_init(priv) != 0) {
 		dev_err(&pdev->dev, "Failed to create pagepool");
 		goto clear_interrupt;
 	}
