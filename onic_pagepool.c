@@ -15,11 +15,13 @@ static int pidx = 0;
 // index of the next page to be consumed
 static int cidx = 0;
 static struct task_struct* refill_thread = NULL; 
+static struct onic_private *priv_saved;
 
 
 
 int pagepool_init(struct onic_private *priv)
 {
+	priv_saved = priv;
 	cidx = 0;
 	int i;
 	for (i = 0; i < PAGEPOOL_SIZE; i++) {
@@ -55,6 +57,8 @@ void pagepool_exit(void)
 	for (i = 0; i < PAGEPOOL_SIZE; i++) {
 		if (pagepool_buffer[i].page) {
 			// Unmap the page
+			printk(KERN_INFO "Unmapping page %d\n", i);
+			dma_unmap_page(&priv_saved->pdev->dev, pagepool_buffer[i].dma_addr, PAGE_SIZE, DMA_BIDIRECTIONAL);
 			printk(KERN_INFO "Freeing page %d\n", i);
 			__free_page(pagepool_buffer[i].page);
 		}
