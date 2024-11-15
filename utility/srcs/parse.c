@@ -26,8 +26,8 @@ int	set_command(t_options *o, char **args, size_t *i)
 	if (!args[1])
 		return (printf("Please specify a command\n"));
 	command = atoi(args[1]);
-	if (command < 0 || command > 2)
-		return (printf("Please specify a valid command (0/1)\n"));
+	if (command < 0 || command > 3)
+		return (printf("Please specify a valid command (0/1/2/3)\n"));
 	o->command = command;
 	++(*i);
 	return (0);

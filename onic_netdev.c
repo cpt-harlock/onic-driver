@@ -35,6 +35,7 @@
 #endif
 
 
+__u64 rx_packets = 0;
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5,15,0)
 #define cant_migrate()
 
@@ -287,9 +288,11 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				pr_info("metadata: %x:%u\n", metadata->offset, metadata->offset);
 				pr_info("len: %d\n", len);
 			}
+			rx_packets +=2;
 		} else {
 			len = cmpl.pkt_len;
 			data = (u8 *)(page_address(buf->pg) + buf->offset);
+			rx_packets++;
 		}
 
 		//XDP processing (from virtio)
@@ -337,7 +340,8 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				pr_info("all_act: %x\n", all_act);
 			}
 			curr_data = data;
-
+			
+			bool first_xdp = true;
 			while (act_loop < 2)
 			{
 				xdp_drop_flag=false;
@@ -355,6 +359,24 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 						delta = 0; // TODO
 						break ;
 					case XDP_TX:
+						//pr_info("XDP_TX %i\n", act_loop);
+						if (first_xdp) {
+							first_xdp = false;
+							// save dma address from descriptor
+							dma_addr_t curr_dma_addr = desc_ring->desc[desc_ring->next_to_clean * QDMA_C2H_ST_DESC_SIZE];
+							// next dma address
+							dma_addr_t next_dma_addr = desc_ring->desc[desc_ring->next_to_use * QDMA_C2H_ST_DESC_SIZE];
+							// swap the dma addresses with the next descriptor
+							desc_ring->desc[desc_ring->next_to_clean * QDMA_C2H_ST_DESC_SIZE] = next_dma_addr;
+							desc_ring->desc[desc_ring->next_to_use * QDMA_C2H_ST_DESC_SIZE] = curr_dma_addr;
+
+							// get tx queue
+							struct onic_tx_queue *q = priv->tx_queue[qid];
+							struct page *pg = buf->pg;
+							buf->pg = q->buffer[desc_ring->next_to_use].pg;
+							q->buffer[desc_ring->next_to_use].pg = pg;
+							// set the data pointer to the updated position after XDP processing
+						}
 						desc_ring->xdp_tx++;
 						delta = 0; // TODO
 						onic_xmit_xdp_frame_differed(q->netdev, qid, curr_data, curr_len, buf);
@@ -853,8 +875,11 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 		struct page *pg = q->buffer[i].pg;
 		unsigned int offset = q->buffer[i].offset;
 
+		//desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
+		//			     DMA_FROM_DEVICE);
+		// Map bidirectionally for XDP
 		desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
-					     DMA_FROM_DEVICE);
+					     DMA_BIDIRECTIONAL);
 		desc.dst_addr += offset;
 
 		qdma_pack_c2h_st_desc(desc_ptr, &desc);
@@ -1002,34 +1027,41 @@ int onic_stop_netdev(struct net_device *dev)
 	return 0;
 }
 
-netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsigned char* data, unsigned int len, struct onic_rx_buffer *buf)
+netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsigned char* data, unsigned int len, struct onic_rx_buffer *buf, dma_addr_t dma_addr)
 {
 	struct onic_private *priv = netdev_priv(dev);
 	struct onic_tx_queue *q;
 	struct onic_ring *ring;
 	struct qdma_h2c_st_desc desc;
-	dma_addr_t dma_addr;
 	u8 *desc_ptr;
 	//int rv;
 
+	bool debug = 1;
 	q = priv->tx_queue[qid];
 	ring = &q->ring;
 
 	onic_tx_clean(q);
 
-	// swap old buffer page with new buffer page
-	struct page *pg = buf->pg;
-	buf->pg = q->buffer[ring->next_to_use].pg;
-	q->buffer[ring->next_to_use].pg = pg;
-
-
-	dma_addr = dma_map_single(&priv->pdev->dev, data, len, DMA_TO_DEVICE);
-
-	if (unlikely(dma_mapping_error(&priv->pdev->dev, dma_addr))) {
-		priv->netdev_stats.tx_dropped++;
-		priv->netdev_stats.tx_errors++;
-		return 0;
+	if (onic_ring_full(ring)) {
+		if (debug)
+			netdev_info(dev, "ring is full");
+		return NETDEV_TX_BUSY;
 	}
+	// swap old buffer page with new buffer page
+	//struct page *pg = buf->pg;
+	//buf->pg = q->buffer[ring->next_to_use].pg;
+	//q->buffer[ring->next_to_use].pg = pg;
+
+
+	//dma_addr = dma_map_single(&priv->pdev->dev, data, len, DMA_TO_DEVICE);
+
+	//if (unlikely(dma_mapping_error(&priv->pdev->dev, dma_addr))) {
+	//	if (debug)
+	//		netdev_info(dev, "dma_mapping_error");
+	//	priv->netdev_stats.tx_dropped++;
+	//	priv->netdev_stats.tx_errors++;
+	//	return 0;
+	//}
 
 	desc_ptr = ring->desc + QDMA_H2C_ST_DESC_SIZE * ring->next_to_use;
 	desc.len = len;
@@ -1045,18 +1077,20 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsign
 	priv->netdev_stats.tx_bytes += len;
 	
 	onic_ring_increment_head(ring);
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
-	if (onic_ring_full(ring) || !netdev_xmit_more()) {
-#elif defined(RHEL_RELEASE_CODE) 
-#if RHEL_RELEASE_CODE >= RHEL_RELEASE_VERSION(8, 1)
-        if (onic_ring_full(ring) || !netdev_xmit_more()) {
-#endif
-#else
-	if (onic_ring_full(ring) || !skb->xmit_more) {
-#endif
-		wmb();
-		onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
-	}
+	wmb();
+	onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
+//#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
+//	if (onic_ring_full(ring) || !netdev_xmit_more()) {
+//#elif defined(RHEL_RELEASE_CODE) 
+//#if RHEL_RELEASE_CODE >= RHEL_RELEASE_VERSION(8, 1)
+//        if (onic_ring_full(ring) || !netdev_xmit_more()) {
+//#endif
+//#else
+//	if (onic_ring_full(ring) || !skb->xmit_more) {
+//#endif
+//		wmb();
+//		onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
+//	}
 
 	return 0;
 }
@@ -1070,19 +1104,21 @@ netdev_tx_t onic_xmit_xdp_frame(struct net_device *dev, unsigned char* data, uns
 	u16 qid = 0; //priv->num_tx_queues-1; //skb->queue_mapping;
 	dma_addr_t dma_addr;
 	u8 *desc_ptr;
-	//int rv;
+	int rv;
+	bool debug = false;
 
 	q = priv->tx_queue[qid];
 	ring = &q->ring;
 
 	onic_tx_clean(q);
 
-	//if (onic_ring_full(ring)) {
-	//	if (debug)
-	//		netdev_info(dev, "ring is full");
-	//	return NETDEV_TX_BUSY;
-	//}
+	if (onic_ring_full(ring)) {
+		if (debug)
+			netdev_info(dev, "ring is full");
+		return NETDEV_TX_BUSY;
+	}
 
+	//TODO: check if we need to pad the packet
 	/* minimum Ethernet packet length is 60 */
 	//rv = skb_put_padto(skb, ETH_ZLEN);
 

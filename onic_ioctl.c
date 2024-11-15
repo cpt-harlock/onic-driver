@@ -8,6 +8,7 @@
 #include <onic_register.h>
 
 
+extern __u64 rx_packets;
 
 static struct file_operations fops =
 {
@@ -78,13 +79,22 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 0);
 		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 0);
 		priv->metadata_en = 0;
+		break;
 	case ONIC_IOCTL_ENABLE_HW:
 		pr_info("IOCTL ENABLE HW\n");
 		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 1);
 		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 3);
 		//priv->metadata_en = 1;
 		break;
+	case ONIC_IOCTL_READ_PACKETS:
+		unsigned long ret;
+		ret = copy_to_user((void __user *)arg, &rx_packets, sizeof(__u64));
+		if (ret != sizeof(__u64)) {
+			pr_err("copy_to_user failed\n");
+			return -EFAULT;
+		}
 		break;
+
 	default:
 		pr_info("IOCTL default\n");
 		break;

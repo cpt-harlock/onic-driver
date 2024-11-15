@@ -20,6 +20,15 @@ int	command_device(t_options *o, int fd)
 			if (err)
 				perror("Failed to enable device");
 			return (err);
+		case 3:
+			uint64_t *packets = malloc(sizeof(uint64_t));
+			err = ioctl(fd, ONIC_IOCTL_READ_PACKETS, packets);
+			if (err)
+				perror("Failed to read packets");
+			else
+				printf("Packets: %lu\n", *packets);
+			free(packets);
+			return (err);
 		default:
 			printf("Invalid command\n");
 			return (1);
