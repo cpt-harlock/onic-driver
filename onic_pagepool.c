@@ -53,7 +53,11 @@ void pagepool_exit(void)
 {
 	int i;
 	printk(KERN_INFO "Exiting pagepool\n");
+	// stop the refill thread
+	printk(KERN_INFO "Stopping refill thread\n");
 	kthread_stop(refill_thread);
+	// free all the pages
+	printk(KERN_INFO "Freeing all pages\n");
 	for (i = 0; i < PAGEPOOL_SIZE; i++) {
 		if (pagepool_buffer[i].page) {
 			// Unmap the page
