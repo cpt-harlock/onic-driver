@@ -27,6 +27,7 @@
 #include "onic.h"
 #include "onic_pagepool.h"
 #include "qdma_export.h"
+#include "onic_custom.h"
 #define ONIC_TX_BATCH_SIZE  32
 #define ONIC_RX_DESC_STEP 256
 #if __has_attribute(__fallthrough__)
@@ -128,7 +129,7 @@ static void onic_rx_refill(struct onic_rx_queue *q)
 	onic_set_rx_head(priv->hw.qdma, q->qid, ring->next_to_use);
 }
 
-#define METADATA_SIZE 2
+#define METADATA_SIZE 8
 // NET_SKB_PAD + NET_IP_ALIGN;
 //#define IXGBE_XDP_PASS 0
 //#define IXGBE_XDP_CONSUMED 1
@@ -200,6 +201,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	bool flipped = 0;
 	bool debug = 0;
 	bool xdp_drop_flag=false;
+	metadata_header_t metadata_header;
 
 	//pr_info("Queue id: %u", qid);
 
@@ -281,84 +283,82 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		int    len;
 		// getting current rx descriptor
 		rx_desc = (desc_ring->desc + sizeof(struct qdma_c2h_st_desc) * desc_ring->next_to_clean);
+		// getting the dma address of the buffer
+		struct qdma_c2h_st_desc *curr_desc = (struct qdma_c2h_st_desc *)rx_desc;
+
 
 		buf = &q->buffer[desc_ring->next_to_clean];
 		u8 *data;
-		t_meta	*metadata = NULL;
-		//prefetchw(page_address(buf->pg));
-		// prefetchw(page_address(buf->pg)+buf->offset);
-		//prefetchw(page_address(buf->pg)+buf->offset+64);
-		//prefetch_range(page_address(buf->pg)+buf->offset,cmpl.pkt_len);
+		u8 *metadata = NULL;
+		u8 new_bitmap = 0;
+		u32 processed_len = 0;
+
+		xdp_prog = READ_ONCE(desc_ring->xdp_prog);
 
 		if (priv->metadata_en) {
 			len = cmpl.pkt_len - METADATA_SIZE;
 			data = (u8 *)(page_address(buf->pg) + buf->offset + METADATA_SIZE);
-			metadata = (t_meta *)(page_address(buf->pg) + buf->offset);
-			//len += metadata->len; // TODO: REMOVE -> WARNING: this is not correct
-			if (debug) {
-				pr_info("metadata: %x:%u\n", metadata->offset, metadata->offset);
-				pr_info("len: %d\n", len);
+			metadata = (u8*)(page_address(buf->pg) + buf->offset);
+			metadata_header = unpack_metadata_header(metadata);
+			metadata_header.packet_len[3] = len - (metadata_header.packet_len[0] + metadata_header.packet_len[1] + metadata_header.packet_len[2]);
+			// Count rx packets from the metadata bitmap
+			for (int i = 0; i < 4; i++) {
+				if (metadata_header.packet_bitmap & (1 << i)) {
+					rx_packets++;
+				}
 			}
-			rx_packets +=2;
-		} else {
-			len = cmpl.pkt_len;
-			data = (u8 *)(page_address(buf->pg) + buf->offset);
-			rx_packets++;
-		}
-
-		//XDP processing (from virtio)
-		//rcu_read_lock();
-		xdp_prog = READ_ONCE(desc_ring->xdp_prog);
-
-		if (xdp_prog) {
-			struct xdp_buff xdp;
+			u32 all_act;
+			int act_loop = 0;
 			void *orig_data;
 			u8 *curr_data;
 			int curr_len;
-			u32 all_act;
 			u32 act;
-			int metadata_size;
-			int act_loop = 0;
 
-			curr_data = data;
+			if (xdp_prog) {
+				struct xdp_buff xdp;
+				int metadata_size;
 
-			// if metadata is enabled, it means we have a batch of 2 packets
-			if (priv->metadata_en) {
 				metadata_size = METADATA_SIZE;
-				curr_len = metadata->offset;
-				desc_ring->xdp_packets +=2;
+				for (int i = 0; i < 4; i++) {
+					if (metadata_header.packet_bitmap & (1 << i)) {
+						desc_ring->xdp_packets++;
+					}
+				}
 				// take as current length the one pointed out by the metadata
-				curr_len = metadata->offset;
+
+				xdp.data = page_address(buf->pg) + buf->offset + metadata_size;
+				xdp.data_hard_start = xdp.data - (XDP_PACKET_HEADROOM + metadata_size);
+				xdp.data_meta = xdp.data - metadata_size;
+				xdp.data_end = xdp.data + len;
+
+				orig_data = xdp.data;
+				// the entire bunch of packets is processed by the XDP program
+				all_act = bpf_prog_run_xdp(xdp_prog, &xdp);
+
+				// looping over responses from the XDP program
+				if (debug) {
+					pr_info("all_act: %x\n", all_act);
+				}
+				curr_data = data;
+
+				bool first_xdp = true;
 			} else {
-				// otherwise, we have a single packet
-				metadata_size = 0;
-				curr_len = len;
-				desc_ring->xdp_packets++;
-				curr_len = len;
+				// set XDP_PASS for all packets
+				for (int i = 0; i < 4; i++) {
+					all_act |= (all_act << 4) | XDP_PASS;
+				}
 			}
-
-			xdp.data = page_address(buf->pg) + buf->offset + metadata_size;
-			xdp.data_hard_start = xdp.data - (XDP_PACKET_HEADROOM + metadata_size);
-			xdp.data_meta = xdp.data - metadata_size;
-			xdp.data_end = xdp.data + len;
-
-			orig_data = xdp.data;
-			// the entire bunch of packets is processed by the XDP program
-			all_act = bpf_prog_run_xdp(xdp_prog, &xdp);
-
-			// looping over responses from the XDP program
-			if (debug) {
-				pr_info("all_act: %x\n", all_act);
-			}
-			curr_data = data;
-			
-			bool first_xdp = true;
-			while (act_loop < 2)
+			for (int act_loop = 0; i < 4; i++)
 			{
+				curr_len = metadata_header.packet_len[act_loop];
+				// Check if the corresponding bit in the bitmap is set
+				// If not, skip the packet
+				if (!(metadata_header.packet_bitmap & (1 << act_loop))) {
+					goto skip_packet;
+				}
 				xdp_drop_flag=false;
 				// extract the action from the response, first 4 bits
 				act = all_act & 0xF;
-				all_act >>= 4;
 
 				if (debug) {
 					pr_info("act: %x\n", act);
@@ -368,40 +368,32 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					case XDP_PASS:
 						desc_ring->xdp_pass++;
 						delta = 0; // TODO
-						break ;
-					case XDP_TX:
-						//pr_info("XDP_TX %i\n", act_loop);
-						if (first_xdp) {
-							rx_dma_addr = *((dma_addr_t*)(rx_desc));
-							first_xdp = false;
-							// get a new page already mapped
-							struct pagepool_entry pg_entry = pagepool_get(priv);
-							// crafring new descriptor
-							struct qdma_c2h_st_desc new_desc;
-							new_desc.dst_addr = pg_entry.dma_addr + XDP_PACKET_HEADROOM; 
-							// save new descriptor
-							qdma_pack_c2h_st_desc(rx_desc, &new_desc);	
-							// save old buff
-							old_buff.offset = buf->offset;
-							old_buff.pg = buf->pg;
-							old_buff.time_stamp = buf->time_stamp;
-							// modify corresponding buffer
-							buf->pg = pg_entry.page;
-							buf->offset = XDP_PACKET_HEADROOM;
+						// sending the packet to the network stack
+						if (delta != 0) {
+							pr_err("delta != 0 not implemented!!\n");
+							rv = -ENOMEM;
+							break;
 						}
-						desc_ring->xdp_tx++;
-						delta = 0; // TODO
-						// Passing old_buff (that will be freed later 
-						onic_xmit_xdp_frame_differed(q->netdev, qid, curr_data, curr_len, &old_buff, rx_dma_addr);
+						skb = napi_alloc_skb(napi, curr_len);
+						if (!skb) {
+							rv = -ENOMEM;
+							break;
+						}
+						skb_put_data(skb, curr_data, curr_len);
+						skb->protocol = eth_type_trans(skb, q->netdev);
+						skb->ip_summed = CHECKSUM_NONE;
+						skb_record_rx_queue(skb, qid);
+						rv = napi_gro_receive(napi, skb);
+						if (rv < 0) {
+							netdev_err(q->netdev, "napi_gro_receive, err = %d", rv);
+							break;
+						}
+						break;
+					case XDP_TX:
 						xdp_drop_flag = true;
+						// Set the corresponding bit in the new bitmap
+						new_bitmap |= (1 << act_loop);
 						break ;
-					//default:
-					//	#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
-					//		bpf_warn_invalid_xdp_action(q->netdev,xdp_prog,act);
-					//	#else
-					//		bpf_warn_invalid_xdp_action(act);
-					//	#endif
-					//	fallthrough;
 					case XDP_ABORTED:
 						trace_xdp_exception(q->netdev, xdp_prog, act);
 						fallthrough;
@@ -411,22 +403,67 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 						if (debug) {
 							pr_info("dropped %d pkts\n", desc_ring->xdp_drop);
 						}
+						break;
 				}
-				//rcu_read_unlock();
+			skip_packet:
+				all_act >>= 4;
+				curr_data += metadata_header.packet_len[act_loop];
+			}
+			// If there's a XDP_TX packet
+			if (new_bitmap) {
+				// Set the new bitmap in the metadata
+				metadata_header.packet_bitmap = new_bitmap;
+				// Copy the metadata back to the buffer
+				pack_metadata_header(metadata, metadata_header);
+				// Send the packet back to the NIC
+				onic_xmit_xdp_frame_differed(q->netdev, qid, metadata, cmpl.pkt_len, buf, curr_desc->dst_addr);		
+			}
+		} else {
+			// No metadata, single packet
+			len = cmpl.pkt_len;
+			data = (u8 *)(page_address(buf->pg) + buf->offset);
+			rx_packets++;
+			u32 act;
+			if (xdp_prog) {
+				struct xdp_buff xdp;
 
-				if (!xdp_drop_flag) {
+				// if metadata is enabled, it means we have a batch of 2 packets
+				// otherwise, we have a single packet
+				desc_ring->xdp_packets++;
+
+				xdp.data = page_address(buf->pg) + buf->offset; 
+				xdp.data_hard_start = xdp.data - XDP_PACKET_HEADROOM;
+				xdp.data_meta = xdp.data;
+				xdp.data_end = xdp.data + len;
+
+				// the entire bunch of packets is processed by the XDP program
+				act = bpf_prog_run_xdp(xdp_prog, &xdp);
+
+				xdp_drop_flag=false;
+				// extract the action from the response, first 4 bits
+
+				if (debug) {
+					pr_info("act: %x\n", act);
+				}
+			} else {
+				act = XDP_PASS;
+			}
+			switch (act) {
+				case XDP_PASS:
+					desc_ring->xdp_pass++;
+					delta = 0; // TODO
 					// sending the packet to the network stack
 					if (delta != 0) {
 						pr_err("delta != 0 not implemented!!\n");
 						rv = -ENOMEM;
 						break;
 					}
-					skb = napi_alloc_skb(napi, curr_len);
+					skb = napi_alloc_skb(napi, len);
 					if (!skb) {
 						rv = -ENOMEM;
 						break;
 					}
-					skb_put_data(skb, curr_data, curr_len);
+					skb_put_data(skb, data, len);
 					skb->protocol = eth_type_trans(skb, q->netdev);
 					skb->ip_summed = CHECKSUM_NONE;
 					skb_record_rx_queue(skb, qid);
@@ -435,78 +472,24 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 						netdev_err(q->netdev, "napi_gro_receive, err = %d", rv);
 						break;
 					}
-				}
-
-				if (priv->metadata_en) {
-					curr_data += metadata->offset;
-					curr_len = len - metadata->offset;
-				} else {
-					// set the data pointer to the updated position after XDP processing
-					len -= (xdp.data - (void*)(data));
-					data = xdp.data;
-					// leave the loop after processing one packet
-					break;
-				}
-				act_loop++;
-			}
-		}
-		else
-		{
-			//rcu_read_unlock();
-
-			// if metadata is not enabled, we have a single packet
-			if (metadata == NULL)
-			{
-				skb = napi_alloc_skb(napi, len);
-				if (!skb) {
-					rv = -ENOMEM;
-					break;
-				}
-				skb_put_data(skb, data, len);
-				skb->protocol = eth_type_trans(skb, q->netdev);
-				skb->ip_summed = CHECKSUM_NONE;
-				skb_record_rx_queue(skb, qid);
-				rv = napi_gro_receive(napi, skb);
-				if (rv < 0) {
-					netdev_err(q->netdev, "napi_gro_receive, err = %d", rv);
-					break;
-				}
-			}
-			else
-			{
-				int lengths[2] = {metadata->offset,len-metadata->offset};
-				int loop = 0;
-				// just send the two packets to the network stack
-				while (loop < 2)
-				{
-					skb = napi_alloc_skb(napi, lengths[loop]);
-					if (!skb) {
-						rv = -ENOMEM;
-						loop = -1;
-						break;
+					break ;
+				case XDP_TX:
+					xdp_drop_flag = true;
+					onic_xmit_xdp_frame_differed(q->netdev, qid, data, len, buf, curr_desc->dst_addr);		
+					// Set the corresponding bit in the new bitmap
+					break ;
+				case XDP_ABORTED:
+					trace_xdp_exception(q->netdev, xdp_prog, act);
+					fallthrough;
+				case XDP_DROP:
+					desc_ring->xdp_drop++; 
+					xdp_drop_flag=true;
+					if (debug) {
+						pr_info("dropped %d pkts\n", desc_ring->xdp_drop);
 					}
-					skb_put_data(skb, data, lengths[loop]);
-					skb->protocol = eth_type_trans(skb, q->netdev);
-					skb->ip_summed = CHECKSUM_NONE;
-					skb_record_rx_queue(skb, qid);
-					rv = napi_gro_receive(napi, skb);
-					if (rv < 0) {
-						netdev_err(q->netdev, "napi_gro_receive, err = %d", rv);
-						loop = -1;
-						break;
-					}
-					data += metadata->offset;
-					loop++;
-				}
 			}
-		}
+		} 
 
-		if (priv->metadata_en) {
-			priv->netdev_stats.rx_packets +=2;
-		}
-		else {
-			priv->netdev_stats.rx_packets++;
-		}
 		priv->netdev_stats.rx_bytes += len;
 
 		// increase rx descriptor ring tail (that "corresponds" to the CIDX 
@@ -1094,10 +1077,13 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsign
 	priv->netdev_stats.tx_bytes += len;
 	
 	onic_ring_increment_head(ring);
-	wmb();
 	send_counter++;	
-	if (send_counter % ONIC_TX_BATCH_SIZE == 0)
+	if (onic_ring_full(ring) || !netdev_xmit_more()) {
+	//if (send_counter % ONIC_TX_BATCH_SIZE == 0)
+		wmb();
 		onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
+	}
+	return 0;
 //#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
 //	if (onic_ring_full(ring) || !netdev_xmit_more()) {
 //#elif defined(RHEL_RELEASE_CODE) 
@@ -1111,7 +1097,6 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsign
 //		onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
 //	}
 
-	return 0;
 }
 
 netdev_tx_t onic_xmit_xdp_frame(struct net_device *dev, unsigned char* data, unsigned int len)
