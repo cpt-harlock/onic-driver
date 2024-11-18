@@ -360,11 +360,11 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 		}
 	}
 	//return register_btf_kfunc_id_set(BPF_PROG_TYPE_XDP, &bpf_task_kfunc_set); 
-	rv = pagepool_init(priv);
-	if (rv != 0) {
-		dev_err(&pdev->dev, "Failed to create pagepool");
-		goto clear_interrupt;
-	}
+	//rv = pagepool_init(priv);
+	//if (rv != 0) {
+	//	dev_err(&pdev->dev, "Failed to create pagepool");
+	//	goto clear_interrupt;
+	//}
 
 
 	// reset the device alternate function
@@ -400,7 +400,7 @@ static void onic_remove(struct pci_dev *pdev)
         static int xmc_remove=0;
 #endif
 
-	pagepool_exit();
+	//pagepool_exit();
 	unregister_netdev(priv->netdev);
 
 	onic_clear_interrupt(priv);
