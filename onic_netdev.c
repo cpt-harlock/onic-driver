@@ -37,7 +37,7 @@
 #endif
 
 
-__u64 rx_packets = 0;
+volatile uint64_t rx_packets = 0;
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5,15,0)
 #define cant_migrate()
 
@@ -304,34 +304,31 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			// Count rx packets from the metadata bitmap
 			for (int i = 0; i < 4; i++) {
 				if (metadata_header.packet_bitmap & (1 << i)) {
+					//pr_info("packet index: %d\n", i);
 					rx_packets++;
-				}
+					priv->netdev_stats.rx_packets++;
+				} 
 			}
-			u32 all_act;
-			int act_loop = 0;
-			void *orig_data;
+			// DRIVER DROP
+			continue;
+			u32 all_act = 0;
 			u8 *curr_data;
 			int curr_len;
 			u32 act;
 
+
 			if (xdp_prog) {
+				//pr_info("xdp_prog enabled\n");
 				struct xdp_buff xdp;
 				int metadata_size;
 
 				metadata_size = METADATA_SIZE;
-				for (int i = 0; i < 4; i++) {
-					if (metadata_header.packet_bitmap & (1 << i)) {
-						desc_ring->xdp_packets++;
-					}
-				}
-				// take as current length the one pointed out by the metadata
 
 				xdp.data = page_address(buf->pg) + buf->offset + metadata_size;
 				xdp.data_hard_start = xdp.data - (XDP_PACKET_HEADROOM + metadata_size);
 				xdp.data_meta = xdp.data - metadata_size;
 				xdp.data_end = xdp.data + len;
 
-				orig_data = xdp.data;
 				// the entire bunch of packets is processed by the XDP program
 				all_act = bpf_prog_run_xdp(xdp_prog, &xdp);
 
@@ -339,23 +336,31 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				if (debug) {
 					pr_info("all_act: %x\n", all_act);
 				}
-				curr_data = data;
 
-				bool first_xdp = true;
 			} else {
 				// set XDP_PASS for all packets
 				for (int i = 0; i < 4; i++) {
 					all_act |= (all_act << 4) | XDP_PASS;
 				}
 			}
-			for (int act_loop = 0; i < 4; i++)
+
+			// set initial data pointer
+			curr_data = data;
+
+			//pr_info("metadata_header.packet_bitmap: %x\n", metadata_header.packet_bitmap);
+			for (int act_loop = 0; act_loop < 4; act_loop++)
 			{
 				curr_len = metadata_header.packet_len[act_loop];
 				// Check if the corresponding bit in the bitmap is set
 				// If not, skip the packet
 				if (!(metadata_header.packet_bitmap & (1 << act_loop))) {
+					//pr_info("skipping packet %d\n", act_loop);
 					goto skip_packet;
 				}
+				rx_packets++;
+				priv->netdev_stats.rx_packets++;
+				//pr_info("act_loop: %d\n", act_loop);
+				//pr_info("curr_len: %d\n", curr_len);
 				xdp_drop_flag=false;
 				// extract the action from the response, first 4 bits
 				act = all_act & 0xF;
@@ -423,6 +428,8 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			len = cmpl.pkt_len;
 			data = (u8 *)(page_address(buf->pg) + buf->offset);
 			rx_packets++;
+			//pr_info("rx_packets: %llu\n", rx_packets);
+			priv->netdev_stats.rx_packets++;
 			u32 act;
 			if (xdp_prog) {
 				struct xdp_buff xdp;
@@ -575,6 +582,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				"(qid %d) next_to_clean == cmpl_stat.pidx %u, napi_complete work %u, budget %u, rval %s",
 				qid,cmpl_stat.pidx, work, budget,
 				napi_cmpl_rval ? "true" : "false");
+		// Here we set the CIDX on the NIC
 		if (napi_cmpl_rval) onic_set_completion_tail(priv->hw.qdma, qid,
 					 cmpl_ring->next_to_clean, 1);
 		if (debug)

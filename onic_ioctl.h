@@ -1,4 +1,3 @@
-#include "onic.h"
 #include <linux/ioctl.h>
 #include <linux/netdevice.h>
 
@@ -6,7 +5,8 @@
 #define ONIC_IOCTL_ENABLE  _IO(ONIC_IOCTL_MAGIC, 0)
 #define ONIC_IOCTL_DISABLE _IO(ONIC_IOCTL_MAGIC, 1)
 #define ONIC_IOCTL_ENABLE_HW  _IO(ONIC_IOCTL_MAGIC, 2)
-#define ONIC_IOCTL_READ_PACKETS _IO(ONIC_IOCTL_MAGIC, 3)
+#define ONIC_IOCTL_DISABLE_HW  _IO(ONIC_IOCTL_MAGIC, 3)
+#define ONIC_IOCTL_READ_PACKETS _IOR(ONIC_IOCTL_MAGIC, 4, uint64_t)
 
 int onic_ioctl_enable(struct net_device *netdev);
 

@@ -1,4 +1,5 @@
 #include "tool.h"
+#include <stdint.h>
 
 int	command_device(t_options *o, int fd)
 {
@@ -21,13 +22,17 @@ int	command_device(t_options *o, int fd)
 				perror("Failed to enable device");
 			return (err);
 		case 3:
-			uint64_t *packets = malloc(sizeof(uint64_t));
-			err = ioctl(fd, ONIC_IOCTL_READ_PACKETS, packets);
+			err = ioctl(fd, ONIC_IOCTL_DISABLE_HW);
+			if (err)
+				perror("Failed to disable device");
+			return (err);
+		case 4:
+			uint64_t packets;
+			err = ioctl(fd, ONIC_IOCTL_READ_PACKETS, &packets);
 			if (err)
 				perror("Failed to read packets");
 			else
-				printf("Packets: %lu\n", *packets);
-			free(packets);
+				printf("Packets: %lu\n", packets);
 			return (err);
 		default:
 			printf("Invalid command\n");
