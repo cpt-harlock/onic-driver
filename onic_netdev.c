@@ -302,15 +302,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			metadata_header = unpack_metadata_header(metadata);
 			metadata_header.packet_len[3] = len - (metadata_header.packet_len[0] + metadata_header.packet_len[1] + metadata_header.packet_len[2]);
 			// Count rx packets from the metadata bitmap
-			for (int i = 0; i < 4; i++) {
-				if (metadata_header.packet_bitmap & (1 << i)) {
-					//pr_info("packet index: %d\n", i);
-					rx_packets++;
-					priv->netdev_stats.rx_packets++;
-				} 
-			}
-			// DRIVER DROP
-			continue;
 			u32 all_act = 0;
 			u8 *curr_data;
 			int curr_len;
