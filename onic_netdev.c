@@ -80,25 +80,32 @@ static void onic_tx_clean(struct onic_tx_queue *q)
 
 	if (test_and_set_bit(0, q->state))
 		return;
+	
 
+	// Unpacking PIDX/CIDX container
 	qdma_unpack_wb_stat(&wb, ring->wb);
+
 
 	if (wb.cidx == ring->next_to_clean) {
 		clear_bit(0, q->state);
 		return;
 	}
 
+	// Descriptors to be cleaned
+	// CIDX is the index of the descriptor that the NIC has processed
+	// ring->next_to_clean is the index of the descriptor that the driver has processed
 	work = wb.cidx - ring->next_to_clean;
+	// 'cause it's a ring
 	if (work < 0)
 		work += onic_ring_get_real_count(ring);
 
 	for (i = 0; i < work; ++i) {
-		struct onic_tx_buffer *buf = &q->buffer[ring->next_to_clean];
-		struct sk_buff *skb = buf->skb;
+		//struct onic_tx_buffer *buf = &q->buffer[ring->next_to_clean];
+		//struct sk_buff *skb = buf->skb;
 
-		dma_unmap_single(&priv->pdev->dev, buf->dma_addr, buf->len,
-				 DMA_TO_DEVICE);
-		dev_kfree_skb_any(skb);
+		//dma_unmap_single(&priv->pdev->dev, buf->dma_addr, buf->len,
+		//		 DMA_TO_DEVICE);
+		//dev_kfree_skb_any(skb);
 
 		onic_ring_increment_tail(ring);
 	}
