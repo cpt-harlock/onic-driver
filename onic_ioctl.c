@@ -9,6 +9,7 @@
 
 
 extern volatile uint64_t rx_packets;
+extern volatile uint64_t tx_packets;
 
 static struct file_operations fops =
 {
@@ -28,7 +29,7 @@ int onic_fs_open(struct inode *inode, struct file *file)
 	struct onic_device_data *device_data = container_of(inode->i_cdev, struct onic_device_data, cd);
 	struct onic_private *priv = device_data->priv;
 	file->private_data = priv;
-        pr_info("Device File Opened...!!!\n");
+        //pr_info("Device File Opened...!!!\n");
 	// set file private data to the device
 	
         return 0;
@@ -38,7 +39,7 @@ int onic_fs_open(struct inode *inode, struct file *file)
 */
 int onic_fs_release(struct inode *inode, struct file *file)
 {
-        pr_info("Device File Closed...!!!\n");
+        //pr_info("Device File Closed...!!!\n");
         return 0;
 }
 /*
@@ -65,7 +66,7 @@ ssize_t onic_fs_write(struct file *filp, const char __user *buf, size_t len, lof
 long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
 	struct onic_private *priv = file->private_data;
-	pr_info("IOCTL function\n");
+	//pr_info("IOCTL function\n");
 	switch (cmd)
 	{
 	case ONIC_IOCTL_ENABLE:
@@ -92,17 +93,27 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 0);
 		//priv->metadata_en = 1;
 		break;
-	case ONIC_IOCTL_READ_PACKETS:
-		pr_info("read packets: %llu\n", rx_packets);
+	case ONIC_IOCTL_READ_RX_PACKETS:
+		//pr_info("read packets: %llu\n", rx_packets);
 		unsigned long ret = copy_to_user((void __user *)arg, (void*)&rx_packets, sizeof(rx_packets));
-		if (ret != sizeof(rx_packets)) {
+		//pr_info("ret: %lu\n", ret);
+		if (ret) {
+			pr_err("copy_to_user failed\n");
+			return -EFAULT;
+		}
+		break;
+	case ONIC_IOCTL_READ_TX_PACKETS:
+		//pr_info("read packets: %llu\n", rx_packets);
+		unsigned long ret1 = copy_to_user((void __user *)arg, (void*)&tx_packets, sizeof(tx_packets));
+		//pr_info("ret: %lu\n", ret);
+		if (ret1) {
 			pr_err("copy_to_user failed\n");
 			return -EFAULT;
 		}
 		break;
 
 	default:
-		pr_info("IOCTL default\n");
+		//pr_info("IOCTL default\n");
 		break;
 	}
 	return 0;

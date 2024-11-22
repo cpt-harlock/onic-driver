@@ -38,6 +38,7 @@
 
 
 volatile uint64_t rx_packets = 0;
+volatile uint64_t tx_packets = 0;
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5,15,0)
 #define cant_migrate()
 
@@ -396,6 +397,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 						xdp_drop_flag = true;
 						// Set the corresponding bit in the new bitmap
 						new_bitmap |= (1 << act_loop);
+						tx_packets++;
 						break ;
 					case XDP_ABORTED:
 						trace_xdp_exception(q->netdev, xdp_prog, act);

@@ -4,6 +4,7 @@
 int	command_device(t_options *o, int fd)
 {
 	int	err;
+	uint64_t packets;
 
 	switch (o->command) {
 		case 0:
@@ -27,8 +28,14 @@ int	command_device(t_options *o, int fd)
 				perror("Failed to disable device");
 			return (err);
 		case 4:
-			uint64_t packets;
-			err = ioctl(fd, ONIC_IOCTL_READ_PACKETS, &packets);
+			err = ioctl(fd, ONIC_IOCTL_READ_RX_PACKETS, &packets);
+			if (err)
+				perror("Failed to read packets");
+			else
+				printf("Packets: %lu\n", packets);
+			return (err);
+		case 5:
+			err = ioctl(fd, ONIC_IOCTL_READ_TX_PACKETS, &packets);
 			if (err)
 				perror("Failed to read packets");
 			else
