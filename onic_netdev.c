@@ -356,6 +356,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					//pr_info("skipping packet %d\n", act_loop);
 					goto skip_packet;
 				}
+				//pr_info("packet %d\n", act_loop);
 				rx_packets++;
 				priv->netdev_stats.rx_packets++;
 				//pr_info("act_loop: %d\n", act_loop);

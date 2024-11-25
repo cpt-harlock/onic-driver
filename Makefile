@@ -59,7 +59,7 @@ kprobe:
 	make -C $(srcdir)/kprobe
 up:
 	sudo insmod onic.ko
-	sudo ip link set enp65s0 up
+	sudo ip link set ens8191 up
 down:
-	sudo ip link set enp65s0 down
+	sudo ip link set ens8191 down
 	sudo rmmod onic
