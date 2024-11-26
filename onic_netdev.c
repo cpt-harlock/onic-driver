@@ -39,6 +39,9 @@
 
 volatile uint64_t rx_packets = 0;
 volatile uint64_t tx_packets = 0;
+volatile uint8_t send_counter_enabled = 0;
+volatile uint64_t send_counter_batch = 16;
+
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5,15,0)
 #define cant_migrate()
 
@@ -1088,9 +1091,10 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsign
 	onic_ring_increment_head(ring);
 	send_counter++;	
 	if (onic_ring_full(ring) || !netdev_xmit_more()) {
-	//if (send_counter % ONIC_TX_BATCH_SIZE == 0)
-		wmb();
-		onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
+		if (!send_counter_enabled || (send_counter % send_counter_batch) == 0) {
+			wmb();
+			onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
+		}
 	}
 	return 0;
 //#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)

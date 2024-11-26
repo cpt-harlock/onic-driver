@@ -41,6 +41,21 @@ int	command_device(t_options *o, int fd)
 			else
 				printf("Packets: %lu\n", packets);
 			return (err);
+		case 6:
+			err = ioctl(fd, ONIC_IOCTL_ENABLE_SEND_COUNTER);
+			if (err)
+				perror("Failed to enable send counter");
+			return (err);
+		case 7:
+			err = ioctl(fd, ONIC_IOCTL_DISABLE_SEND_COUNTER);
+			if (err)
+				perror("Failed to disable send counter");
+			return (err);
+		case 8:
+			err = ioctl(fd, ONIC_IOCTL_SET_SEND_COUNTER, o->write);
+			if (err)
+				perror("Failed to set send counter");
+			return (err);
 		default:
 			printf("Invalid command\n");
 			return (1);

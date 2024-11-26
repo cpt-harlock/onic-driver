@@ -10,6 +10,8 @@
 
 extern volatile uint64_t rx_packets;
 extern volatile uint64_t tx_packets;
+extern volatile uint8_t send_counter_enabled;
+extern volatile uint64_t send_counter_batch;
 
 static struct file_operations fops =
 {
@@ -111,6 +113,32 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 			return -EFAULT;
 		}
 		break;
+	case ONIC_IOCTL_ENABLE_SEND_COUNTER:
+		pr_info("IOCTL ENABLE SEND COUNTER\n");
+		send_counter_enabled = 1;
+		break;
+	case ONIC_IOCTL_DISABLE_SEND_COUNTER:
+		pr_info("IOCTL DISABLE SEND COUNTER\n");
+		send_counter_enabled = 0;
+		break;
+	case ONIC_IOCTL_SET_SEND_COUNTER:
+		pr_info("IOCTL SET SEND COUNTER\n");
+		// First copy the data from user space to a local variable
+		uint64_t send_counter_batch_temp;
+		unsigned long ret2 = copy_from_user((void*)&send_counter_batch_temp, (void __user *)arg, sizeof(send_counter_batch_temp));
+		if (ret2) {
+			pr_err("copy_from_user failed\n");
+			return -EFAULT;
+		}
+		// Check if the value is valid and set the global variable
+		if (send_counter_batch_temp > 0) {
+			send_counter_batch = send_counter_batch_temp;
+		} else {
+			pr_err("Invalid value for send counter batch\n");
+			return -EINVAL;
+		}
+		break;
+
 
 	default:
 		//pr_info("IOCTL default\n");
