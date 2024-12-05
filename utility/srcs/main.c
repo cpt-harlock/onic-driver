@@ -5,6 +5,7 @@ int	command_device(t_options *o, int fd)
 {
 	int	err;
 	uint64_t packets;
+	uint64_t new_packets;
 
 	switch (o->command) {
 		case 0:
@@ -22,24 +23,30 @@ int	command_device(t_options *o, int fd)
 			if (err)
 				perror("Failed to enable device");
 			return (err);
-		case 3:
+		case 4:
 			err = ioctl(fd, ONIC_IOCTL_DISABLE_HW);
 			if (err)
 				perror("Failed to disable device");
 			return (err);
-		case 4:
+		case 3:
 			err = ioctl(fd, ONIC_IOCTL_READ_RX_PACKETS, &packets);
+			sleep(1);
+			err = ioctl(fd, ONIC_IOCTL_READ_RX_PACKETS, &new_packets);
 			if (err)
 				perror("Failed to read packets");
-			else
-				printf("Packets: %lu\n", packets);
+			else {
+				printf("%lu\n", new_packets - packets);
+			}
 			return (err);
 		case 5:
 			err = ioctl(fd, ONIC_IOCTL_READ_TX_PACKETS, &packets);
+			sleep(1);
+			err = ioctl(fd, ONIC_IOCTL_READ_TX_PACKETS, &new_packets);
 			if (err)
 				perror("Failed to read packets");
-			else
-				printf("Packets: %lu\n", packets);
+			else {
+				printf("%lu\n", new_packets - packets);
+			}
 			return (err);
 		case 6:
 			err = ioctl(fd, ONIC_IOCTL_ENABLE_SEND_COUNTER);
@@ -69,8 +76,9 @@ int execute_command(t_options *o)
 	int	err;
 
 	if (o->device == NULL) {
-		printf("No device specified\n");
-		return (1);
+		//printf("No device specified\n");
+		//return (1);
+		o->device = "/dev/onic_device";
 	}
 	if (o->command < 0) {
 		printf("No command specified\n");
