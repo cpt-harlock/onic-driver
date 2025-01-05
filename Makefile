@@ -44,13 +44,13 @@ clean:
 	make -C $(srcdir)/utility clean
 
 install:
-	rm -f /lib/modules/$(KERNEL_VERS)/onic.ko
-	cp onic.ko /lib/modules/$(KERNEL_VERS)
-	depmod
+	sudo rm -f /lib/modules/$(KERNEL_VERS)/onic.ko
+	sudo cp onic.ko /lib/modules/$(KERNEL_VERS)
+	sudo depmod
 
 uninstall:
-	rm -f /lib/modules/$(KERNEL_VERS)/onic.ko
-	depmod
+	sudo rm -f /lib/modules/$(KERNEL_VERS)/onic.ko
+	sudo depmod
 
 build_utility: 
 	make -C $(srcdir)/utility

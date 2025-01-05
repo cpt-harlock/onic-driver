@@ -10,10 +10,10 @@ typedef struct __packed {
 inline metadata_header_t unpack_metadata_header(u8 *data) {
 	// Unpack metadata header from network data buffer
 	metadata_header_t metadata_header;
-	metadata_header.packet_bitmap = (data[0] << 8) | data[1];
-	metadata_header.packet_len[0] = (data[2] << 8) | data[3];
-	metadata_header.packet_len[1] = (data[4] << 8) | data[5];
-	metadata_header.packet_len[2] = (data[6] << 8) | data[7];
+	metadata_header.packet_bitmap = (data[1] << 8) | data[0];
+	metadata_header.packet_len[0] = (data[3] << 8) | data[2];
+	metadata_header.packet_len[1] = (data[5] << 8) | data[4];
+	metadata_header.packet_len[2] = (data[7] << 8) | data[6];
 	return metadata_header;
 }
 
