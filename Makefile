@@ -60,8 +60,8 @@ kprobe:
 up:
 	sudo insmod onic.ko
 	sleep 1
-	sudo ip link set ens8191 up
+	sudo ip link set ${ONIC} up
 down:
-	sudo ip link set ens8191 down
+	sudo ip link set ${ONIC} down
 	sleep 1
 	sudo rmmod onic
