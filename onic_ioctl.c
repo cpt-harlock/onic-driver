@@ -73,7 +73,8 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	{
 	case ONIC_IOCTL_ENABLE:
 		pr_info("IOCTL ENABLE\n");
-		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 1);
+		// Enable by default with batch of 2 packets 
+		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 0x00020001);
 		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 3);
 		priv->metadata_en = 1;
 		break;
@@ -85,7 +86,7 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		break;
 	case ONIC_IOCTL_ENABLE_HW:
 		pr_info("IOCTL ENABLE HW\n");
-		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 1);
+		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 0x00020001);
 		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 3);
 		//priv->metadata_en = 1;
 		break;
@@ -138,8 +139,30 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 			return -EINVAL;
 		}
 		break;
-
-
+	case ONIC_IOCTL_SET_BATCH_SIZE:
+		pr_info("IOCTL SET BATCH SIZE\n");
+		// First copy the data from user space to a local variable
+		uint64_t batch_size_temp;
+		unsigned long ret3 = copy_from_user((void*)&batch_size_temp, (void __user *)arg, sizeof(batch_size_temp));
+		if (ret3) {
+			pr_err("copy_from_user failed\n");
+			return -EFAULT;
+		}
+		// Check if the value is valid and set the global variable
+		if (batch_size_temp > 0 && batch_size_temp < 5) {
+			// Read old register value
+			uint32_t reg_val = onic_read_reg(&(priv->hw), P250_CONTROL_REG);
+			// Clear the batch size bits
+			reg_val &= 0x0000FFFF;
+			// Set the new batch size
+			reg_val |= (batch_size_temp << 16);
+			// Write the new register value
+			onic_write_reg(&(priv->hw), P250_CONTROL_REG, reg_val);
+		} else {
+			pr_err("Invalid value for batch size\n");
+			return -EINVAL;
+		}
+		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 0);
 	default:
 		//pr_info("IOCTL default\n");
 		break;

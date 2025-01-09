@@ -63,6 +63,11 @@ int	command_device(t_options *o, int fd)
 			if (err)
 				perror("Failed to set send counter");
 			return (err);
+		case 9:
+			err = ioctl(fd, ONIC_IOCTL_SET_BATCH_SIZE, o->write);
+			if (err)
+				perror("Failed to set batch size");
+			return (err);
 		default:
 			printf("Invalid command\n");
 			return (1);
