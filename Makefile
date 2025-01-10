@@ -21,7 +21,7 @@ KERNEL_VERS = $(shell uname -r)
 endif
 
 COMPILEDB = $(shell which compiledb)
-ONIC_MAX_QUEUES ?= 1
+ONIC_MAX_QUEUES ?= 8
 
 srcdir = $(PWD)
 obj-m += onic.o

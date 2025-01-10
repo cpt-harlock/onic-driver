@@ -150,19 +150,22 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		}
 		// Check if the value is valid and set the global variable
 		if (batch_size_temp > 0 && batch_size_temp < 5) {
+			pr_info("Setting batch size to %llu\n", batch_size_temp);
 			// Read old register value
 			uint32_t reg_val = onic_read_reg(&(priv->hw), P250_CONTROL_REG);
+			pr_info("Old register value: %x\n", reg_val);
 			// Clear the batch size bits
 			reg_val &= 0x0000FFFF;
 			// Set the new batch size
 			reg_val |= (batch_size_temp << 16);
+			pr_info("New register value: %x\n", reg_val);
 			// Write the new register value
 			onic_write_reg(&(priv->hw), P250_CONTROL_REG, reg_val);
 		} else {
 			pr_err("Invalid value for batch size\n");
 			return -EINVAL;
 		}
-		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 0);
+		break;
 	default:
 		//pr_info("IOCTL default\n");
 		break;

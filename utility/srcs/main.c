@@ -59,12 +59,12 @@ int	command_device(t_options *o, int fd)
 				perror("Failed to disable send counter");
 			return (err);
 		case 8:
-			err = ioctl(fd, ONIC_IOCTL_SET_SEND_COUNTER, o->write);
+			err = ioctl(fd, ONIC_IOCTL_SET_SEND_COUNTER, &(o->write));
 			if (err)
 				perror("Failed to set send counter");
 			return (err);
 		case 9:
-			err = ioctl(fd, ONIC_IOCTL_SET_BATCH_SIZE, o->write);
+			err = ioctl(fd, ONIC_IOCTL_SET_BATCH_SIZE, &(o->write));
 			if (err)
 				perror("Failed to set batch size");
 			return (err);
