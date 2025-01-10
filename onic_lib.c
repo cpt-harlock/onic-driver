@@ -122,9 +122,9 @@ static int onic_init_q_vector(struct onic_private *priv, u16 vid)
 	/* cpu = vid % num_online_cpus(); */
 	/* cpumask_set_cpu(cpu, &vec->affinity_mask); */
 	/* vec->numa_node = node; */
-	cpu = (4+8*vid) % num_online_cpus(); 
-	cpumask_set_cpu(cpu, &vec->affinity_mask); 
-	vec->numa_node = 2; //4,36,20,52,12,44,28,60
+	//cpu = (4+8*vid) % num_online_cpus(); 
+	//cpumask_set_cpu(cpu, &vec->affinity_mask); 
+	//vec->numa_node = 2; //4,36,20,52,12,44,28,60
 
 	dev_info(&pdev->dev, "Setup IRQ vector %d with name %s",
 		 pci_irq_vector(pdev, vid), name);
