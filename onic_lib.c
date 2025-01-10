@@ -108,6 +108,7 @@ static int onic_init_q_vector(struct onic_private *priv, u16 vid)
 		return -ENOMEM;
 	vec->priv = priv;
 	vec->vid = vid;
+	
 
 	snprintf(name, ONIC_MAX_IRQ_NAME, "%s-%d", priv->netdev->name, vid);
 	rv = request_irq(pci_irq_vector(pdev, vid), onic_q_handler,
