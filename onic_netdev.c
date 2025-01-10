@@ -319,8 +319,8 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			u32 act;
 
 			// Dump metadata header content
-			pr_info("metadata_header.packet_bitmap: %x\n", metadata_header.packet_bitmap);
-			pr_info("metadata_header.packet_len: %d %d %d %d\n", metadata_header.packet_len[0], metadata_header.packet_len[1], metadata_header.packet_len[2], metadata_header.packet_len[3]);
+			//pr_info("metadata_header.packet_bitmap: %x\n", metadata_header.packet_bitmap);
+			//pr_info("metadata_header.packet_len: %d %d %d %d\n", metadata_header.packet_len[0], metadata_header.packet_len[1], metadata_header.packet_len[2], metadata_header.packet_len[3]);
 
 			if (xdp_prog) {
 				//pr_info("xdp_prog enabled\n");
