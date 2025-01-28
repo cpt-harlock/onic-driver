@@ -197,11 +197,11 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	u16 qid = q->qid;
 	struct onic_ring *desc_ring = &q->desc_ring;
 	struct onic_ring *cmpl_ring = &q->cmpl_ring;
-	struct qdma_c2h_cmpl cmpl;
-	struct qdma_c2h_cmpl_stat cmpl_stat;
+	struct qdma_c2h_cmpl cmpl, cmpl_following;
+	struct qdma_c2h_cmpl_stat cmpl_stat, cmpl_stat_following;
 	struct onic_rx_buffer old_buff;
 	dma_addr_t rx_dma_addr;
-	u8* rx_desc;
+	u8* rx_desc, *rx_desc_following;
 	u8 *cmpl_ptr;
 	u8 *cmpl_stat_ptr;
 	u32 color_stat;
@@ -226,9 +226,11 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	cmpl_stat_ptr =
 		cmpl_ring->desc + QDMA_C2H_CMPL_SIZE * (cmpl_ring->count - 1);
 
+	//pr_info("Before unpacking completion descriptors\n");
 	qdma_unpack_c2h_cmpl(&cmpl, cmpl_ptr);
+	qdma_unpack_c2h_cmpl(&cmpl_following, (((cmpl_ring->next_to_clean + 1) % onic_ring_get_real_count(cmpl_ring)) * QDMA_C2H_CMPL_SIZE) + cmpl_ring->desc);
 	qdma_unpack_c2h_cmpl_stat(&cmpl_stat, cmpl_stat_ptr);
-	
+	//pr_info("After unpacking completion descriptors\n");
 
 	color_stat = cmpl_stat.color;
 	if (debug)
@@ -284,22 +286,49 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	// kernel pass   4.3 Mpps  (prefetchw +off)
 	// xdp drop     35.5 Mpps  (prefetchw +off)
 	// xdp pass      4.3 Mpps  (prefetchw +off)
-	
-	// PIDX of completion ring is written by the NIC
-	// we process RX packets until we catch up with the PIDX
-	while ((cmpl_ring->next_to_clean != cmpl_stat.pidx)) {
-		struct onic_rx_buffer	*buf;
-		struct sk_buff			*skb;
-		struct bpf_prog			*xdp_prog;
+
+	pr_info("before while\n");
+	pr_info("queue id: %u\n", qid);
+	pr_info("next_to_clean: %u\n", cmpl_ring->next_to_clean);
+	pr_info("pidx: %u\n", cmpl_stat.pidx);
+	pr_info("next_to_clean - pidx: %u\n", cmpl_stat.pidx - cmpl_ring->next_to_clean);
+	while (cmpl_ring->next_to_clean != cmpl_stat.pidx) {
+		pr_info("In while\n");
+		// PIDX of completion ring is written by the NIC
+		// we process RX packets until we catch up with the PIDX
+		pr_info("next_to_clean: %u\n", cmpl_ring->next_to_clean);
+		pr_info("pidx: %u\n", cmpl_stat.pidx);
+		pr_info("next_to_clean - pidx: %u\n", cmpl_stat.pidx - cmpl_ring->next_to_clean);
+		// If we have only one packet in the queue, we don't process it
+		// We need at least 2 packets to process them in batch
+		// Return from the napi signaling that all packets have been processed
+		if ((cmpl_stat.pidx - cmpl_ring->next_to_clean) <= 1) {
+			//work++;
+			//pr_info("Just one packet in queue\n");
+			//napi_complete(napi);
+			//pr_info("work = %u\n", work);
+			//pr_info("budget = %u\n", budget);
+			//return work;
+			break;
+		}
+
+		pr_info("Packets in queue: %u\n", cmpl_stat.pidx - cmpl_ring->next_to_clean);
+
+		struct onic_rx_buffer	*buf, *buf_following;
+		struct sk_buff		*skb;
+		struct bpf_prog		*xdp_prog;
 		int    len;
 		// getting current rx descriptor
 		rx_desc = (desc_ring->desc + sizeof(struct qdma_c2h_st_desc) * desc_ring->next_to_clean);
+		rx_desc_following = (desc_ring->desc + sizeof(struct qdma_c2h_st_desc) * (desc_ring->next_to_clean + 1));
 		// getting the dma address of the buffer
 		struct qdma_c2h_st_desc *curr_desc = (struct qdma_c2h_st_desc *)rx_desc;
 
 
 		buf = &q->buffer[desc_ring->next_to_clean];
-		u8 *data;
+		buf_following = &q->buffer[(desc_ring->next_to_clean + 1) % onic_ring_get_real_count(desc_ring)];
+		u8 *data, *data_following;
+		u8 *end, *end_following;
 		u8 *metadata = NULL;
 		u8 new_bitmap = 0;
 		u32 processed_len = 0;
@@ -307,11 +336,11 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		xdp_prog = READ_ONCE(desc_ring->xdp_prog);
 
 		if (priv->metadata_en) {
-			len = cmpl.pkt_len - METADATA_SIZE;
-			data = (u8 *)(page_address(buf->pg) + buf->offset + METADATA_SIZE);
-			metadata = (u8*)(page_address(buf->pg) + buf->offset);
-			metadata_header = unpack_metadata_header(metadata);
-			metadata_header.packet_len[3] = len - (metadata_header.packet_len[0] + metadata_header.packet_len[1] + metadata_header.packet_len[2]);
+			data = (u8 *)(page_address(buf->pg) + buf->offset);
+			data_following = (u8 *)(page_address(buf_following->pg) + buf_following->offset);
+			end = data + cmpl.pkt_len;
+			end_following = data_following + cmpl_following.pkt_len;
+			len = cmpl.pkt_len;
 			// Count rx packets from the metadata bitmap
 			u32 all_act = 0;
 			u8 *curr_data;
@@ -322,17 +351,34 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			//pr_info("metadata_header.packet_bitmap: %x\n", metadata_header.packet_bitmap);
 			//pr_info("metadata_header.packet_len: %d %d %d %d\n", metadata_header.packet_len[0], metadata_header.packet_len[1], metadata_header.packet_len[2], metadata_header.packet_len[3]);
 
+			metadata_header.packet_len[0] = cmpl.pkt_len;
+			metadata_header.packet_len[1] = cmpl_following.pkt_len;
+			metadata_header.packet_bitmap = 0x3;
 			if (xdp_prog) {
 				//pr_info("xdp_prog enabled\n");
 				struct xdp_buff xdp;
 				int metadata_size;
+				metadata_header.packet_bitmap = 0x3;
 
-				metadata_size = METADATA_SIZE;
+				if (data < data_following) {
+					xdp.data = data;
+					xdp.data_hard_start = xdp.data - XDP_PACKET_HEADROOM;
+					xdp.data_meta = xdp.data - METADATA_SIZE;
+					xdp.data_end = end_following;
+					metadata_header.packet_len[0] = cmpl.pkt_len;
+					metadata_header.packet_len[1] = cmpl_following.pkt_len;
+				} else {
+					xdp.data = data_following;
+					xdp.data_hard_start = xdp.data - XDP_PACKET_HEADROOM;
+					xdp.data_meta = xdp.data - METADATA_SIZE;		
+					xdp.data_end = end;
+					metadata_header.packet_len[0] = cmpl_following.pkt_len;
+					metadata_header.packet_len[1] = cmpl.pkt_len;
+				}
 
-				xdp.data = page_address(buf->pg) + buf->offset + metadata_size;
-				xdp.data_hard_start = xdp.data - (XDP_PACKET_HEADROOM + metadata_size);
-				xdp.data_meta = xdp.data - metadata_size;
-				xdp.data_end = xdp.data + len;
+				metadata = xdp.data_meta;
+				// Copy the metadata to the buffer
+				pack_metadata_header(metadata, metadata_header);
 
 				// the entire bunch of packets is processed by the XDP program
 				all_act = bpf_prog_run_xdp(xdp_prog, &xdp);
@@ -344,7 +390,8 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 			} else {
 				// set XDP_PASS for all packets
-				for (int i = 0; i < 4; i++) {
+				pr_info("xdp_prog disabled\n");				
+				for (int i = 0; i < 2; i++) {
 					all_act |= (all_act << 4) | XDP_PASS;
 				}
 			}
@@ -353,13 +400,14 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			curr_data = data;
 
 			//pr_info("metadata_header.packet_bitmap: %x\n", metadata_header.packet_bitmap);
-			for (int act_loop = 0; act_loop < 4; act_loop++)
+			for (int act_loop = 0; act_loop < 2; act_loop++)
 			{
+				pr_info("packet %d\n", act_loop);
 				curr_len = metadata_header.packet_len[act_loop];
 				// Check if the corresponding bit in the bitmap is set
 				// If not, skip the packet
 				if (!(metadata_header.packet_bitmap & (1 << act_loop))) {
-					//pr_info("skipping packet %d\n", act_loop);
+					pr_info("skipping packet %d\n", act_loop);
 					goto skip_packet;
 				}
 				//pr_info("packet %d\n", act_loop);
@@ -377,6 +425,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 				switch (act) {
 					case XDP_PASS:
+						pr_info("XDP_PASS\n");
 						desc_ring->xdp_pass++;
 						delta = 0; // TODO
 						// sending the packet to the network stack
@@ -387,6 +436,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 						}
 						skb = napi_alloc_skb(napi, curr_len);
 						if (!skb) {
+							pr_info("napi_alloc_skb failed\n");
 							rv = -ENOMEM;
 							break;
 						}
@@ -419,7 +469,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				}
 			skip_packet:
 				all_act >>= 4;
-				curr_data += metadata_header.packet_len[act_loop];
+				curr_data = data_following;
 			}
 			// If there's a XDP_TX packet
 			if (new_bitmap) {
@@ -431,6 +481,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				onic_xmit_xdp_frame_differed(q->netdev, qid, metadata, cmpl.pkt_len, buf, curr_desc->dst_addr);		
 			}
 		} else {
+			pr_info("No metadata\n");
 			// No metadata, single packet
 			len = cmpl.pkt_len;
 			data = (u8 *)(page_address(buf->pg) + buf->offset);
@@ -439,6 +490,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			priv->netdev_stats.rx_packets++;
 			u32 act;
 			if (xdp_prog) {
+				pr_info("xdp_prog enabled\n");
 				struct xdp_buff xdp;
 
 				// if metadata is enabled, it means we have a batch of 2 packets
@@ -464,6 +516,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			}
 			switch (act) {
 				case XDP_PASS:
+					pr_info("XDP_PASS\n");
 					desc_ring->xdp_pass++;
 					delta = 0; // TODO
 					// sending the packet to the network stack
@@ -504,11 +557,21 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			}
 		} 
 
+		pr_info("Packet processed\n");
 		priv->netdev_stats.rx_bytes += len;
+		if (priv->metadata_en) {
+			priv->netdev_stats.rx_bytes += cmpl_following.pkt_len;
+		}
 
 		// increase rx descriptor ring tail (that "corresponds" to the CIDX 
 		// of the completion ring written by the NIC)
+		pr_info("Incrementing desc_ring tail\n");
 		onic_ring_increment_tail(desc_ring);
+		if (priv->metadata_en) {
+			pr_info("Incrementing desc_ring tail (metadata en)\n");
+			onic_ring_increment_tail(desc_ring);
+		}
+		pr_info("Tail incremented\n");
 
 		if (debug)
 			netdev_info(
@@ -530,7 +593,12 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 		// Increase the completion ring tail (the CIDX, 
 		// which for this ring is actually managed by software)
+		pr_info("Incrementing cmpl_ring tail\n");
 		onic_ring_increment_tail(cmpl_ring);
+		if (priv->metadata_en) {
+			pr_info("Incrementing cmpl_ring tail (metadata en)\n");
+			onic_ring_increment_tail(cmpl_ring);
+		}
 
 		if (debug)
 			netdev_info(
@@ -556,7 +624,11 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		cmpl_ptr = cmpl_ring->desc +
 			   (QDMA_C2H_CMPL_SIZE * cmpl_ring->next_to_clean);
 
-		if ((++work) >= budget) {
+		if (priv->metadata_en)
+			work += 2;
+		else
+			work++;
+		if (work >= budget) {
 			if (debug)
 				netdev_info(q->netdev,
 					    "(qid %d) watchdog work %u, budget %u", qid, work,
@@ -580,6 +652,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				cmpl.pkt_id, cmpl.pkt_len, cmpl.err,
 				cmpl.color);
 	}// end while
+	pr_info("Out of while loop\n");
 
 	if (cmpl_ring->next_to_clean == cmpl_stat.pidx) {
 		napi_cmpl_rval = napi_complete_done(napi, work);
@@ -813,9 +886,10 @@ static void onic_clear_rx_queue(struct onic_private *priv, u16 qid)
 
 static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 {
+	// 8 was 13
 	const u8 bufsz_idx = 13;
 	const u8 desc_rngcnt_idx = 13;
-	//const u8 cmpl_rngcnt_idx = 15;
+	//const u13 cmpl_rngcnt_idx = 15;
 	const u8 cmpl_rngcnt_idx = 13;
 	struct net_device *dev = priv->netdev;
 	struct onic_rx_queue *q;
@@ -871,10 +945,20 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 		goto clear_rx_queue;
 	}
 
+	//u32 rounded_real_count = roundup_pow_of_two(real_count);
+	//pr_info("Rounded real count: %u\n", rounded_real_count);
+	//struct page *temp = dev_alloc_pages(ilog2(rounded_real_count));
+	//pr_info("Page physical address: %lx\n", page_to_phys(temp));
+	//pr_info("Page virtual address: %lx\n", page_address(temp));
+	//pr_info("Temp pointer: %p\n", temp);
+
+	//pr_info("ilog2(rounded_real_count): %u\n", ilog2(rounded_real_count));
 	for (i = 0; i < real_count; ++i) {
 		struct page *pg = dev_alloc_pages(0);
+		//struct page *pg = &temp[i];
 
 		if (!pg) {
+			pr_info("Failed to allocate page\n");
 			rv = -ENOMEM;
 			goto clear_rx_queue;
 		}
@@ -884,6 +968,13 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 	}
 
 	/* map pages and initialize descriptors */
+	// Get the power of 2 greater than or equal to real_count
+	// This is the number of descriptors that will be used
+	// to receive packets
+	// Allocate all pages contiguously
+	// This is done to avoid the need to map each page separately
+	// and to avoid the need to map each page separately
+	
 	for (i = 0; i < real_count; ++i) {
 		u8 *desc_ptr = ring->desc + QDMA_C2H_ST_DESC_SIZE * i;
 		struct qdma_c2h_st_desc desc;
@@ -895,6 +986,14 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 		// Map bidirectionally for XDP
 		desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
 					     DMA_BIDIRECTIONAL);
+		// Print page physical address, virtual address and dma address
+		pr_info("Page physical address: %lx\n", page_to_phys(pg));
+		pr_info("Page virtual address: %lx\n", page_address(pg));
+		pr_info("DMA address: %llx\n", desc.dst_addr);
+		if (i > 0) {
+			// Print the difference between the virtual addresses of the current page and the previous page
+			pr_info("Difference between virtual addresses: %lx\n", page_address(pg) - page_address(q->buffer[i-1].pg));
+		}
 		desc.dst_addr += offset;
 
 		qdma_pack_c2h_st_desc(desc_ptr, &desc);
