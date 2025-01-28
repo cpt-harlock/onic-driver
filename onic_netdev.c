@@ -213,6 +213,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	bool debug = 0;
 	bool xdp_drop_flag=false;
 	metadata_header_t metadata_header;
+	int skipped = 0;
 
 	//pr_info("Queue id: %u", qid);
 
@@ -287,32 +288,33 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	// xdp drop     35.5 Mpps  (prefetchw +off)
 	// xdp pass      4.3 Mpps  (prefetchw +off)
 
-	pr_info("before while\n");
-	pr_info("queue id: %u\n", qid);
-	pr_info("next_to_clean: %u\n", cmpl_ring->next_to_clean);
-	pr_info("pidx: %u\n", cmpl_stat.pidx);
-	pr_info("next_to_clean - pidx: %u\n", cmpl_stat.pidx - cmpl_ring->next_to_clean);
+	//pr_info("before while\n");
+	//pr_info("queue id: %u\n", qid);
+	//pr_info("next_to_clean: %u\n", cmpl_ring->next_to_clean);
+	//pr_info("pidx: %u\n", cmpl_stat.pidx);
+	//pr_info("next_to_clean - pidx: %u\n", cmpl_stat.pidx - cmpl_ring->next_to_clean);
 	while (cmpl_ring->next_to_clean != cmpl_stat.pidx) {
-		pr_info("In while\n");
+		//pr_info("In while\n");
 		// PIDX of completion ring is written by the NIC
 		// we process RX packets until we catch up with the PIDX
-		pr_info("next_to_clean: %u\n", cmpl_ring->next_to_clean);
-		pr_info("pidx: %u\n", cmpl_stat.pidx);
-		pr_info("next_to_clean - pidx: %u\n", cmpl_stat.pidx - cmpl_ring->next_to_clean);
+		//pr_info("next_to_clean: %u\n", cmpl_ring->next_to_clean);
+		//pr_info("pidx: %u\n", cmpl_stat.pidx);
+		//pr_info("next_to_clean - pidx: %u\n", cmpl_stat.pidx - cmpl_ring->next_to_clean);
 		// If we have only one packet in the queue, we don't process it
 		// We need at least 2 packets to process them in batch
 		// Return from the napi signaling that all packets have been processed
-		if ((cmpl_stat.pidx - cmpl_ring->next_to_clean) <= 1) {
+		if (priv->metadata_en && (cmpl_stat.pidx - cmpl_ring->next_to_clean) <= 1) {
 			//work++;
 			//pr_info("Just one packet in queue\n");
 			//napi_complete(napi);
 			//pr_info("work = %u\n", work);
 			//pr_info("budget = %u\n", budget);
 			//return work;
+			skipped = 1;
 			break;
 		}
 
-		pr_info("Packets in queue: %u\n", cmpl_stat.pidx - cmpl_ring->next_to_clean);
+		//pr_info("Packets in queue: %u\n", cmpl_stat.pidx - cmpl_ring->next_to_clean);
 
 		struct onic_rx_buffer	*buf, *buf_following;
 		struct sk_buff		*skb;
@@ -347,6 +349,9 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			int curr_len;
 			u32 act;
 
+			//pr_info("Data pointers\n");
+			//pr_info("data: %p\n", data);
+			//pr_info("data_following: %p\n", data_following);
 			// Dump metadata header content
 			//pr_info("metadata_header.packet_bitmap: %x\n", metadata_header.packet_bitmap);
 			//pr_info("metadata_header.packet_len: %d %d %d %d\n", metadata_header.packet_len[0], metadata_header.packet_len[1], metadata_header.packet_len[2], metadata_header.packet_len[3]);
@@ -390,7 +395,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 			} else {
 				// set XDP_PASS for all packets
-				pr_info("xdp_prog disabled\n");				
+				//pr_info("xdp_prog disabled\n");				
 				for (int i = 0; i < 2; i++) {
 					all_act |= (all_act << 4) | XDP_PASS;
 				}
@@ -402,12 +407,12 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			//pr_info("metadata_header.packet_bitmap: %x\n", metadata_header.packet_bitmap);
 			for (int act_loop = 0; act_loop < 2; act_loop++)
 			{
-				pr_info("packet %d\n", act_loop);
+				//pr_info("packet %d\n", act_loop);
 				curr_len = metadata_header.packet_len[act_loop];
 				// Check if the corresponding bit in the bitmap is set
 				// If not, skip the packet
 				if (!(metadata_header.packet_bitmap & (1 << act_loop))) {
-					pr_info("skipping packet %d\n", act_loop);
+					//pr_info("skipping packet %d\n", act_loop);
 					goto skip_packet;
 				}
 				//pr_info("packet %d\n", act_loop);
@@ -425,7 +430,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 				switch (act) {
 					case XDP_PASS:
-						pr_info("XDP_PASS\n");
+						//pr_info("XDP_PASS\n");
 						desc_ring->xdp_pass++;
 						delta = 0; // TODO
 						// sending the packet to the network stack
@@ -481,7 +486,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				onic_xmit_xdp_frame_differed(q->netdev, qid, metadata, cmpl.pkt_len, buf, curr_desc->dst_addr);		
 			}
 		} else {
-			pr_info("No metadata\n");
+			//pr_info("No metadata\n");
 			// No metadata, single packet
 			len = cmpl.pkt_len;
 			data = (u8 *)(page_address(buf->pg) + buf->offset);
@@ -490,7 +495,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			priv->netdev_stats.rx_packets++;
 			u32 act;
 			if (xdp_prog) {
-				pr_info("xdp_prog enabled\n");
+				//pr_info("xdp_prog enabled\n");
 				struct xdp_buff xdp;
 
 				// if metadata is enabled, it means we have a batch of 2 packets
@@ -516,7 +521,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			}
 			switch (act) {
 				case XDP_PASS:
-					pr_info("XDP_PASS\n");
+					//pr_info("XDP_PASS\n");
 					desc_ring->xdp_pass++;
 					delta = 0; // TODO
 					// sending the packet to the network stack
@@ -557,7 +562,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			}
 		} 
 
-		pr_info("Packet processed\n");
+		//pr_info("Packet processed\n");
 		priv->netdev_stats.rx_bytes += len;
 		if (priv->metadata_en) {
 			priv->netdev_stats.rx_bytes += cmpl_following.pkt_len;
@@ -565,13 +570,13 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 		// increase rx descriptor ring tail (that "corresponds" to the CIDX 
 		// of the completion ring written by the NIC)
-		pr_info("Incrementing desc_ring tail\n");
+		//pr_info("Incrementing desc_ring tail\n");
 		onic_ring_increment_tail(desc_ring);
 		if (priv->metadata_en) {
-			pr_info("Incrementing desc_ring tail (metadata en)\n");
+			//pr_info("Incrementing desc_ring tail (metadata en)\n");
 			onic_ring_increment_tail(desc_ring);
 		}
-		pr_info("Tail incremented\n");
+		//pr_info("Tail incremented\n");
 
 		if (debug)
 			netdev_info(
@@ -593,10 +598,10 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 		// Increase the completion ring tail (the CIDX, 
 		// which for this ring is actually managed by software)
-		pr_info("Incrementing cmpl_ring tail\n");
+		//pr_info("Incrementing cmpl_ring tail\n");
 		onic_ring_increment_tail(cmpl_ring);
 		if (priv->metadata_en) {
-			pr_info("Incrementing cmpl_ring tail (metadata en)\n");
+			//pr_info("Incrementing cmpl_ring tail (metadata en)\n");
 			onic_ring_increment_tail(cmpl_ring);
 		}
 
@@ -652,7 +657,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				cmpl.pkt_id, cmpl.pkt_len, cmpl.err,
 				cmpl.color);
 	}// end while
-	pr_info("Out of while loop\n");
+	//pr_info("Out of while loop\n");
 
 	if (cmpl_ring->next_to_clean == cmpl_stat.pidx) {
 		napi_cmpl_rval = napi_complete_done(napi, work);
@@ -668,6 +673,23 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		if (debug)
 			netdev_info(q->netdev, "onic_set_completion_tail to %u",cmpl_ring->next_to_clean);
 	} else if (cmpl_ring->next_to_clean == 0) {
+		napi_cmpl_rval = napi_complete_done(napi, work);
+		if (debug) {
+			netdev_info(
+				q->netdev,
+				"(qid %d) next_to_clean == 0, napi_complete work %u, budget %u, rval %s",
+				qid,work, budget,
+				napi_cmpl_rval ? "true" : "false");
+			netdev_info(q->netdev,
+				    "(qid %d) napi_complete work %u, budget %u, rval %s",
+				    qid, work, budget,
+				    napi_cmpl_rval ? "true" : "false");
+		}
+		if(napi_cmpl_rval) onic_set_completion_tail(priv->hw.qdma, qid,
+					 cmpl_ring->next_to_clean, 1);
+		if (debug)
+			netdev_info(q->netdev, "onic_set_completion_tail to %u",cmpl_ring->next_to_clean);
+	} else if (skipped) {
 		napi_cmpl_rval = napi_complete_done(napi, work);
 		if (debug) {
 			netdev_info(
