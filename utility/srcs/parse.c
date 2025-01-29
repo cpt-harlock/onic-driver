@@ -5,7 +5,7 @@ void	init_options(t_options *o)
 	o->device = NULL;
 	o->command = -1;
 	o->target = -1;
-	o->write = -1;
+	o->write = 1;
 }
 
 int	set_device(t_options *o, char **args, size_t *i)

@@ -97,7 +97,7 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		//priv->metadata_en = 1;
 		break;
 	case ONIC_IOCTL_READ_RX_PACKETS:
-		//pr_info("read packets: %llu\n", rx_packets);
+		pr_info("read packets: %llu\n", rx_packets);
 		unsigned long ret = copy_to_user((void __user *)arg, (void*)&rx_packets, sizeof(rx_packets));
 		//pr_info("ret: %lu\n", ret);
 		if (ret) {

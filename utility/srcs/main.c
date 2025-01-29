@@ -30,7 +30,7 @@ int	command_device(t_options *o, int fd)
 			return (err);
 		case 3:
 			err = ioctl(fd, ONIC_IOCTL_READ_RX_PACKETS, &packets);
-			sleep(1);
+			sleep(o->write);
 			err = ioctl(fd, ONIC_IOCTL_READ_RX_PACKETS, &new_packets);
 			if (err)
 				perror("Failed to read packets");

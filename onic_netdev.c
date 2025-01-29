@@ -303,15 +303,17 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		// If we have only one packet in the queue, we don't process it
 		// We need at least 2 packets to process them in batch
 		// Return from the napi signaling that all packets have been processed
-		if (priv->metadata_en && (cmpl_stat.pidx - cmpl_ring->next_to_clean) <= 1) {
-			//work++;
-			//pr_info("Just one packet in queue\n");
-			//napi_complete(napi);
-			//pr_info("work = %u\n", work);
-			//pr_info("budget = %u\n", budget);
-			//return work;
-			skipped = 1;
-			break;
+		if (priv->metadata_en) {			// Compute amoub
+			// Compute amount of processable packets
+			uint32_t amoub;
+			if (cmpl_stat.pidx >= cmpl_ring->next_to_clean)
+				amoub = cmpl_stat.pidx - cmpl_ring->next_to_clean;
+			else
+				amoub = cmpl_stat.pidx + (onic_ring_get_real_count(cmpl_ring) - cmpl_ring->next_to_clean);
+			if (amoub < 2) {
+				skipped = 1;
+				break;
+			}
 		}
 
 		//pr_info("Packets in queue: %u\n", cmpl_stat.pidx - cmpl_ring->next_to_clean);
