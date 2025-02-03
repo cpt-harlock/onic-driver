@@ -104,12 +104,12 @@ static void onic_tx_clean(struct onic_tx_queue *q)
 		work += onic_ring_get_real_count(ring);
 
 	for (i = 0; i < work; ++i) {
-		//struct onic_tx_buffer *buf = &q->buffer[ring->next_to_clean];
-		//struct sk_buff *skb = buf->skb;
+		struct onic_tx_buffer *buf = &q->buffer[ring->next_to_clean];
+		struct sk_buff *skb = buf->skb;
 
-		//dma_unmap_single(&priv->pdev->dev, buf->dma_addr, buf->len,
-		//		 DMA_TO_DEVICE);
-		//dev_kfree_skb_any(skb);
+		dma_unmap_single(&priv->pdev->dev, buf->dma_addr, buf->len,
+				 DMA_TO_DEVICE);
+		dev_kfree_skb_any(skb);
 
 		onic_ring_increment_tail(ring);
 	}
