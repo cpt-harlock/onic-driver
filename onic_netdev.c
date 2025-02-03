@@ -82,6 +82,8 @@ static void onic_tx_clean(struct onic_tx_queue *q)
 	struct qdma_wb_stat wb;
 	int work, i;
 
+	if (q->qid == 2)
+		pr_info("TX clean, qid: %u\n", q->qid);
 	if (test_and_set_bit(0, q->state))
 		return;
 	
@@ -91,6 +93,8 @@ static void onic_tx_clean(struct onic_tx_queue *q)
 
 
 	if (wb.cidx == ring->next_to_clean) {
+		if (q->qid == 2)
+			pr_info("TX clean, qid: %u, no work\n", q->qid);
 		clear_bit(0, q->state);
 		return;
 	}
@@ -103,6 +107,8 @@ static void onic_tx_clean(struct onic_tx_queue *q)
 	if (work < 0)
 		work += onic_ring_get_real_count(ring);
 
+	if (q->qid == 2)
+		pr_info("TX clean, qid: %u, work: %d\n", q->qid, work);
 	for (i = 0; i < work; ++i) {
 		struct onic_tx_buffer *buf = &q->buffer[ring->next_to_clean];
 		struct sk_buff *skb = buf->skb;
@@ -324,7 +330,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		int    len;
 		// getting current rx descriptor
 		rx_desc = (desc_ring->desc + sizeof(struct qdma_c2h_st_desc) * desc_ring->next_to_clean);
-		rx_desc_following = (desc_ring->desc + sizeof(struct qdma_c2h_st_desc) * (desc_ring->next_to_clean + 1));
+		rx_desc_following = (desc_ring->desc + sizeof(struct qdma_c2h_st_desc) * ((desc_ring->next_to_clean + 1) % onic_ring_get_real_count(desc_ring)));
 		// getting the dma address of the buffer
 		struct qdma_c2h_st_desc *curr_desc = (struct qdma_c2h_st_desc *)rx_desc;
 
@@ -808,6 +814,7 @@ static int onic_init_tx_queue(struct onic_private *priv, u16 qid)
 	ring = &q->ring;
 	ring->count = onic_ring_count(rngcnt_idx);
 	real_count = ring->count - 1;
+	pr_info("TX real_count: %d\n", real_count);
 
 	/* allocate DMA memory for TX descriptor ring */
 	size = QDMA_H2C_ST_DESC_SIZE * real_count + QDMA_WB_STAT_SIZE;
@@ -971,15 +978,23 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 
 	//u32 rounded_real_count = roundup_pow_of_two(real_count);
 	//pr_info("Rounded real count: %u\n", rounded_real_count);
-	//struct page *temp = dev_alloc_pages(ilog2(rounded_real_count));
+	struct page *temp;
 	//pr_info("Page physical address: %lx\n", page_to_phys(temp));
 	//pr_info("Page virtual address: %lx\n", page_address(temp));
 	//pr_info("Temp pointer: %p\n", temp);
 
 	//pr_info("ilog2(rounded_real_count): %u\n", ilog2(rounded_real_count));
 	for (i = 0; i < real_count; ++i) {
-		struct page *pg = dev_alloc_pages(0);
-		//struct page *pg = &temp[i];
+		//struct page *pg = dev_alloc_pages(0);
+		if (i % 256 == 0) {
+			temp = dev_alloc_pages(8);
+			if (!temp) {
+				pr_err("Failed to allocate pages\n");
+				rv = -ENOMEM;
+				goto clear_rx_queue;
+			}
+		}
+		struct page *pg = &temp[i % 256];
 
 		if (!pg) {
 			pr_info("Failed to allocate page\n");
@@ -1011,12 +1026,18 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 		desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
 					     DMA_BIDIRECTIONAL);
 		// Print page physical address, virtual address and dma address
-		pr_info("Page physical address: %lx\n", page_to_phys(pg));
-		pr_info("Page virtual address: %lx\n", page_address(pg));
-		pr_info("DMA address: %llx\n", desc.dst_addr);
-		if (i > 0) {
+		//pr_info("Page physical address: %lx\n", page_to_phys(pg));
+		//pr_info("Page virtual address: %lx\n", page_address(pg));
+		//pr_info("DMA address: %llx\n", desc.dst_addr);
+		if ((i % 256) != 0) {
 			// Print the difference between the virtual addresses of the current page and the previous page
-			pr_info("Difference between virtual addresses: %lx\n", page_address(pg) - page_address(q->buffer[i-1].pg));
+			//pr_info("Difference between virtual addresses: %lx\n", page_address(pg) - page_address(q->buffer[i-1].pg));
+			// Check if the difference is exactly the size of a page
+			if (page_address(pg) - page_address(q->buffer[i-1].pg) != PAGE_SIZE) {
+				pr_err("Pages are not contiguous\n");
+				rv = -ENOMEM;
+				goto clear_rx_queue;
+			}
 		}
 		desc.dst_addr += offset;
 
@@ -1297,6 +1318,10 @@ netdev_tx_t onic_xmit_xdp_frame(struct net_device *dev, unsigned char* data, uns
 	return 0;
 }
 
+#define pr_info_only_qid(qid, fmt, ...) \
+	if (qid == 2) \
+		pr_info(fmt, ##__VA_ARGS__) \
+
 netdev_tx_t onic_xmit_frame(struct sk_buff *skb, struct net_device *dev)
 {
 	struct onic_private *priv = netdev_priv(dev);
@@ -1312,9 +1337,11 @@ netdev_tx_t onic_xmit_frame(struct sk_buff *skb, struct net_device *dev)
 	q = priv->tx_queue[qid];
 	ring = &q->ring;
 
+	pr_info_only_qid(qid, "Sending packet on queue %d\n", qid);
 	onic_tx_clean(q);
 
 	if (onic_ring_full(ring)) {
+		pr_info_only_qid(qid, "ERROR: Ring is full, queue: %d\n", qid);
 		if (debug)
 			netdev_info(dev, "ring is full");
 		return NETDEV_TX_BUSY;
@@ -1326,10 +1353,13 @@ netdev_tx_t onic_xmit_frame(struct sk_buff *skb, struct net_device *dev)
 	if (rv < 0)
 		netdev_err(dev, "skb_put_padto failed, err = %d", rv);
 
+	pr_info_only_qid(qid, "Packet length: %d\n", skb->len);
 	dma_addr = dma_map_single(&priv->pdev->dev, skb->data, skb->len,
 				  DMA_TO_DEVICE);
+	pr_info_only_qid(qid, "DMA address: %llx\n", dma_addr);
 
 	if (unlikely(dma_mapping_error(&priv->pdev->dev, dma_addr))) {
+		pr_err("dma_mapping_error\n");
 		dev_kfree_skb(skb);
 		priv->netdev_stats.tx_dropped++;
 		priv->netdev_stats.tx_errors++;
@@ -1350,6 +1380,7 @@ netdev_tx_t onic_xmit_frame(struct sk_buff *skb, struct net_device *dev)
 	priv->netdev_stats.tx_bytes += skb->len;
 
 	onic_ring_increment_head(ring);
+	pr_info_only_qid(qid, "Setting TX head\n");
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
 	if (onic_ring_full(ring) || !netdev_xmit_more()) {
@@ -1360,10 +1391,13 @@ netdev_tx_t onic_xmit_frame(struct sk_buff *skb, struct net_device *dev)
 #else
 	if (onic_ring_full(ring) || !skb->xmit_more) {
 #endif
+		pr_info_only_qid(qid, "Ring is full\n");
 		wmb();
+		pr_info_only_qid(qid, "qid: %d, next_to_use: %d\n", qid, ring->next_to_use);
 		onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
 	}
 
+	pr_info_only_qid(qid, "Packet sent\n");
 	return NETDEV_TX_OK;
 }
 
