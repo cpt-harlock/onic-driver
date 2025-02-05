@@ -12,6 +12,7 @@ extern volatile uint64_t rx_packets;
 extern volatile uint64_t tx_packets;
 extern volatile uint8_t send_counter_enabled;
 extern volatile uint64_t send_counter_batch;
+extern volatile uint64_t batch_size;
 
 static struct file_operations fops =
 {
@@ -161,6 +162,7 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 			pr_info("New register value: %x\n", reg_val);
 			// Write the new register value
 			onic_write_reg(&(priv->hw), P250_CONTROL_REG, reg_val);
+			batch_size = batch_size_temp;
 		} else {
 			pr_err("Invalid value for batch size\n");
 			return -EINVAL;

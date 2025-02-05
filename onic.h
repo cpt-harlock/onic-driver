@@ -19,6 +19,9 @@
 
 #include <linux/netdevice.h>
 #include <linux/cpumask.h>
+#include <linux/types.h>
+#include <linux/skbuff.h>
+#include <linux/mm_types.h>
 
 #include "onic_hardware.h"
 #define ONIC_EN_RSS_KEY_SIZE            40
