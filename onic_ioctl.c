@@ -13,6 +13,7 @@ extern volatile uint64_t tx_packets;
 extern volatile uint8_t send_counter_enabled;
 extern volatile uint64_t send_counter_batch;
 extern volatile uint64_t batch_size;
+extern volatile uint8_t prefetch_enabled;
 
 static struct file_operations fops =
 {
@@ -69,6 +70,7 @@ ssize_t onic_fs_write(struct file *filp, const char __user *buf, size_t len, lof
 long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
 	struct onic_private *priv = file->private_data;
+	unsigned long ret;
 	//pr_info("IOCTL function\n");
 	switch (cmd)
 	{
@@ -78,6 +80,20 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		onic_write_reg(&(priv->hw), P250_CONTROL_REG, 0x00020001);
 		onic_write_reg(&(priv->hw), QDMA_FUNC_CONTROL_REG(0), 3);
 		priv->metadata_en = 1;
+		// Read value from user space
+		uint64_t val;
+		ret = copy_from_user((void*)&val, (void __user *)arg, sizeof(val));
+		if (ret) {
+			pr_err("copy_from_user failed\n");
+			return -EFAULT;
+		}
+		if (val == 2) {
+			pr_info("Enabling prefetch\n");
+			prefetch_enabled = 1;
+		} else {
+			pr_info("Disabling prefetch\n");
+			prefetch_enabled = 0;
+		}
 		break;
 	case ONIC_IOCTL_DISABLE:
 		pr_info("IOCTL DISABLE\n");
@@ -99,7 +115,7 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		break;
 	case ONIC_IOCTL_READ_RX_PACKETS:
 		pr_info("read packets: %llu\n", rx_packets);
-		unsigned long ret = copy_to_user((void __user *)arg, (void*)&rx_packets, sizeof(rx_packets));
+		ret = copy_to_user((void __user *)arg, (void*)&rx_packets, sizeof(rx_packets));
 		//pr_info("ret: %lu\n", ret);
 		if (ret) {
 			pr_err("copy_to_user failed\n");
@@ -108,9 +124,9 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		break;
 	case ONIC_IOCTL_READ_TX_PACKETS:
 		//pr_info("read packets: %llu\n", rx_packets);
-		unsigned long ret1 = copy_to_user((void __user *)arg, (void*)&tx_packets, sizeof(tx_packets));
+		ret = copy_to_user((void __user *)arg, (void*)&tx_packets, sizeof(tx_packets));
 		//pr_info("ret: %lu\n", ret);
-		if (ret1) {
+		if (ret) {
 			pr_err("copy_to_user failed\n");
 			return -EFAULT;
 		}
@@ -127,8 +143,8 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		pr_info("IOCTL SET SEND COUNTER\n");
 		// First copy the data from user space to a local variable
 		uint64_t send_counter_batch_temp;
-		unsigned long ret2 = copy_from_user((void*)&send_counter_batch_temp, (void __user *)arg, sizeof(send_counter_batch_temp));
-		if (ret2) {
+		ret = copy_from_user((void*)&send_counter_batch_temp, (void __user *)arg, sizeof(send_counter_batch_temp));
+		if (ret) {
 			pr_err("copy_from_user failed\n");
 			return -EFAULT;
 		}
@@ -144,8 +160,8 @@ long onic_fs_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		pr_info("IOCTL SET BATCH SIZE\n");
 		// First copy the data from user space to a local variable
 		uint64_t batch_size_temp;
-		unsigned long ret3 = copy_from_user((void*)&batch_size_temp, (void __user *)arg, sizeof(batch_size_temp));
-		if (ret3) {
+		ret = copy_from_user((void*)&batch_size_temp, (void __user *)arg, sizeof(batch_size_temp));
+		if (ret) {
 			pr_err("copy_from_user failed\n");
 			return -EFAULT;
 		}

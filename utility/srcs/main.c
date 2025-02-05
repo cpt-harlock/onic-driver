@@ -14,7 +14,7 @@ int	command_device(t_options *o, int fd)
 				perror("Failed to disable device");
 			return (err);
 		case 1:
-			err = ioctl(fd, ONIC_IOCTL_ENABLE);
+			err = ioctl(fd, ONIC_IOCTL_ENABLE, &(o->write));
 			if (err)
 				perror("Failed to enable device");
 			return (err);

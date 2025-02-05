@@ -41,6 +41,7 @@ volatile uint64_t tx_packets = 0;
 volatile uint8_t send_counter_enabled = 0;
 volatile uint64_t send_counter_batch = 16;
 volatile uint64_t batch_size = 4;
+volatile uint8_t prefetch_enabled = 0;
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5,15,0)
 #define cant_migrate()
@@ -392,6 +393,13 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				pr_info_debug("buf_array[%d]: %lx\n", i, buf_array[i]);
 			}
 			data = (u8 *)(page_address(((struct onic_rx_buffer*)buf_array[0])->pg) + ((struct onic_rx_buffer*)buf_array[0])->offset);
+
+			if (prefetch_enabled) {
+				for (int i = 0; i < batch_size; i++) {
+					prefetchw(data + i * PAGE_SIZE);
+				}
+			}
+
 			len = cmpl.pkt_len;
 			// Count rx packets from the metadata bitmap
 			u32 all_act = 0;
