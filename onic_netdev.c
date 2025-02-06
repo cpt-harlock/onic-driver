@@ -41,6 +41,8 @@ volatile uint64_t tx_packets = 0;
 volatile uint8_t send_counter_enabled = 0;
 volatile uint64_t send_counter_batch = 16;
 volatile uint64_t batch_size = 4;
+volatile uint64_t old_batch_size = 4;
+
 volatile uint8_t prefetch_enabled = 0;
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5,15,0)
@@ -191,7 +193,7 @@ typedef struct s_meta {
 }	t_meta;
 
 #define pr_info_debug(fmt, ...) \
-//pr_info(fmt, ##__VA_ARGS__)
+	//pr_info(fmt, ##__VA_ARGS__)
 //
 
 static int onic_rx_poll(struct napi_struct *napi, int budget)
@@ -351,12 +353,17 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			if (cmpl_stat.pidx >= cmpl_ring->next_to_clean)
 				amoub = cmpl_stat.pidx - cmpl_ring->next_to_clean;
 			else {
+				//TODO: still check if we have enough packets to process in batch
 				pr_info_debug("Ring wrapped, go to process_single_packet\n");
 				pr_info_debug("cmpl_stat.pidx: %u\n", cmpl_stat.pidx);
 				pr_info_debug("cmpl_ring->next_to_clean: %u\n", cmpl_ring->next_to_clean);
 				// need to process packets one by one since pages are not contiguous
 				process_single_packet = 1;
-				goto process_single_packet;
+				//vlad che prova a rompere cose
+				old_batch_size=batch_size;
+				batch_size = 1;
+				goto danni;
+				// goto process_single_packet;
 			}
 			if (amoub < batch_size) {
 				//pr_info_debug("Not enough packets to process in batch, skipped\n");
@@ -373,6 +380,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 					goto process_single_packet;
 				}
 			}
+danni:
 			// Else, fill the completion pointers array
 			u8* cmpl_ptr;
 			pr_info_debug("Processing batch of packets, cmpl pointers\n");
@@ -527,6 +535,10 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 				// Send the packet back to the NIC
 				// TODO: MODIFY
 				//onic_xmit_xdp_frame_differed(q->netdev, qid, metadata, cmpl.pkt_len, buf, curr_desc->dst_addr);		
+			}
+			//vlad che fa danni
+			if(process_single_packet){
+				batch_size=old_batch_size;
 			}
 		} else {
 process_single_packet:

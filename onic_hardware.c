@@ -65,6 +65,8 @@ static const u16 c2h_thres_pool[QDMA_NUM_C2H_COUNTERS] = {
 u16 onic_ring_count(u8 idx)
 {
 	return (idx < QDMA_NUM_DESC_RNGCNT) ? rngcnt_pool[idx] : 0;
+	// return 8192*3+1;
+
 }
 
 /**
