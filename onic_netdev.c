@@ -954,8 +954,9 @@ static void onic_clear_rx_queue(struct onic_private *priv, u16 qid)
 	ring->xdp_prog = NULL;
 
 	for (i = 0; i < real_count; ++i) {
-		if( q->buffer[i].pg)
-		       __free_page(q->buffer[i].pg);	
+		if( i % 512 ==0)
+			if( q->buffer[i].pg)
+			       __free_page(q->buffer[i].pg);	
 	}
 
 	if (ring->desc)
