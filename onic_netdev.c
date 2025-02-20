@@ -1051,7 +1051,7 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 	//pr_info("ilog2(rounded_real_count): %u\n", ilog2(rounded_real_count));
 	for (i = 0; i < real_count; ++i) {
 		if (i % 512 == 0) {
-		        pg = alloc_pages(GFP_TRANSHUGE | GFP_ATOMIC | __GFP_NOWARN,0);
+		        pg = alloc_pages(GFP_TRANSHUGE | GFP_ATOMIC | __GFP_NOWARN,HPAGE_PMD_ORDER);
 			if (!pg) {
 				pr_err("Failed to allocate pages\n");
 				rv = -ENOMEM;
