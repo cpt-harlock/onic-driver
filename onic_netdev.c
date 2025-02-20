@@ -110,8 +110,8 @@ static void onic_tx_clean(struct onic_tx_queue *q)
 		struct onic_tx_buffer *buf = &q->buffer[ring->next_to_clean];
 		struct sk_buff *skb = buf->skb;
 
-		dma_unmap_single(&priv->pdev->dev, buf->dma_addr, buf->len,
-				 DMA_TO_DEVICE);
+		//dma_unmap_single(&priv->pdev->dev, buf->dma_addr, buf->len,
+		//		 DMA_TO_DEVICE);
 		dev_kfree_skb_any(skb);
 
 		onic_ring_increment_tail(ring);
@@ -1042,23 +1042,21 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 
 	//u32 rounded_real_count = roundup_pow_of_two(real_count);
 	//pr_info("Rounded real count: %u\n", rounded_real_count);
-	struct page *temp;
+	struct page *pg;
 	//pr_info("Page physical address: %lx\n", page_to_phys(temp));
 	//pr_info("Page virtual address: %lx\n", page_address(temp));
 	//pr_info("Temp pointer: %p\n", temp);
 
 	//pr_info("ilog2(rounded_real_count): %u\n", ilog2(rounded_real_count));
 	for (i = 0; i < real_count; ++i) {
-		//struct page *pg = dev_alloc_pages(0);
-		if (i % 256 == 0) {
-			temp = dev_alloc_pages(8);
-			if (!temp) {
+		if (i % 512 == 0) {
+		        pg = alloc_pages(GFP_TRANSHUGE | GFP_ATOMIC | __GFP_NOWARN,0);
+			if (!pg) {
 				pr_err("Failed to allocate pages\n");
 				rv = -ENOMEM;
 				goto clear_rx_queue;
 			}
 		}
-		struct page *pg = &temp[i % 256];
 
 		if (!pg) {
 			pr_info("Failed to allocate page\n");
@@ -1067,7 +1065,7 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 		}
 
 		q->buffer[i].pg = pg;
-		q->buffer[i].offset = XDP_PACKET_HEADROOM;  
+		q->buffer[i].offset = (i % 512)*PAGE_SIZE + XDP_PACKET_HEADROOM;  
 	}
 
 	/* map pages and initialize descriptors */
@@ -1078,33 +1076,22 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 	// This is done to avoid the need to map each page separately
 	// and to avoid the need to map each page separately
 	
+	dma_addr_t dma_handle;
 	for (i = 0; i < real_count; ++i) {
 		u8 *desc_ptr = ring->desc + QDMA_C2H_ST_DESC_SIZE * i;
 		struct qdma_c2h_st_desc desc;
 		struct page *pg = q->buffer[i].pg;
 		unsigned int offset = q->buffer[i].offset;
-
+		
 		//desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
 		//			     DMA_FROM_DEVICE);
 		// Map bidirectionally for XDP
-		desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
+		if (i % 512 == 0) {
+			dma_handle = dma_map_page(&priv->pdev->dev, pg, 0, HPAGE_SIZE,
 					     DMA_BIDIRECTIONAL);
-		// Print page physical address, virtual address and dma address
-		//pr_info("Page physical address: %lx\n", page_to_phys(pg));
-		//pr_info("Page virtual address: %lx\n", page_address(pg));
-		//pr_info("DMA address: %llx\n", desc.dst_addr);
-		if ((i % 256) != 0) {
-			// Print the difference between the virtual addresses of the current page and the previous page
-			//pr_info("Difference between virtual addresses: %lx\n", page_address(pg) - page_address(q->buffer[i-1].pg));
-			// Check if the difference is exactly the size of a page
-			if (page_address(pg) - page_address(q->buffer[i-1].pg) != PAGE_SIZE) {
-				pr_err("Pages are not contiguous\n");
-				rv = -ENOMEM;
-				goto clear_rx_queue;
-			}
 		}
+		desc.dst_addr = dma_handle;
 		desc.dst_addr += offset;
-
 		qdma_pack_c2h_st_desc(desc_ptr, &desc);
 	}
 
