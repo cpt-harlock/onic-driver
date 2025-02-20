@@ -58,6 +58,8 @@ kprobe:
 	#clang -O2 -g -target bpf -I/usr/src/linux-hwe-6.5-headers-6.5.0-18/arch/x86/include/uapi -c kprobe.bpf.c -o kprobe.bpf.o
 	make -C $(srcdir)/kprobe
 up:
+	echo always | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
+	echo always | sudo tee /sys/kernel/mm/transparent_hugepage/hugepages-2048kB/enabled
 	sudo insmod onic.ko
 	sleep 1
 	sudo ip link set ${ONIC} up
