@@ -349,38 +349,24 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 		if (priv->metadata_en) {			// Compute amoub
 			// Compute amount of processable packets
-			uint32_t amoub = 0;
-			if (cmpl_stat.pidx >= cmpl_ring->next_to_clean)
-				amoub = cmpl_stat.pidx - cmpl_ring->next_to_clean;
-			else {
-				//TODO: still check if we have enough packets to process in batch
-				pr_info_debug("Ring wrapped, go to process_single_packet\n");
-				pr_info_debug("cmpl_stat.pidx: %u\n", cmpl_stat.pidx);
-				pr_info_debug("cmpl_ring->next_to_clean: %u\n", cmpl_ring->next_to_clean);
-				// need to process packets one by one since pages are not contiguous
+			// Not wrapped
+			if (cmpl_stat.pidx >= cmpl_ring->next_to_clean) {
+				if ( (cmpl_stat.pidx - cmpl_ring->next_to_clean) < batch_size) {
+					//pr_info("Not enough packets to process in batch, skipped\n");
+					//pr_info_debug("packets available: %u\n", amoub);
+					skipped = 1;
+					break;
+				} 
+			}
+			else if (cmpl_ring->next_to_clean + batch_size >= onic_ring_get_real_count(cmpl_ring)) {
 				process_single_packet = 1;
 				//vlad che prova a rompere cose
 				old_batch_size=batch_size;
 				batch_size = 1;
-				goto danni;
-				// goto process_single_packet;
+				//pr_info("Ring wrapped, process_single_packet\n");
+				//pr_info("cmpl_stat.pidx: %u\n", cmpl_stat.pidx);
+				//pr_info("cmpl_ring->next_to_clean: %u\n", cmpl_ring->next_to_clean);
 			}
-			if (amoub < batch_size) {
-				//pr_info_debug("Not enough packets to process in batch, skipped\n");
-				//pr_info_debug("packets available: %u\n", amoub);
-				skipped = 1;
-				break;
-			} else {
-				if (cmpl_ring->next_to_clean + batch_size > onic_ring_get_real_count(cmpl_ring)) {
-					// If the batch is split between the end and the beginning of the ring
-					// We need to process the packets one by one
-
-					pr_info_debug("Batch split between the end and the beginning of the ring\n");
-					process_single_packet = 1;
-					goto process_single_packet;
-				}
-			}
-danni:
 			// Else, fill the completion pointers array
 			u8* cmpl_ptr;
 			pr_info_debug("Processing batch of packets, cmpl pointers\n");
