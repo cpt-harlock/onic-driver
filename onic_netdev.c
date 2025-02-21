@@ -352,7 +352,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			// Not wrapped
 			if (cmpl_stat.pidx >= cmpl_ring->next_to_clean) {
 				if ( (cmpl_stat.pidx - cmpl_ring->next_to_clean) < batch_size) {
-					//pr_info("Not enough packets to process in batch, skipped\n");
+					pr_info("Not enough packets to process in batch, skipped\n");
 					//pr_info_debug("packets available: %u\n", amoub);
 					skipped = 1;
 					break;
@@ -703,8 +703,10 @@ process_single_packet:
 			//napi_reschedule(napi);
 			onic_set_completion_tail(priv->hw.qdma, qid,
 		             cmpl_ring->next_to_clean, 0);
+			//pr_info("Out of budget\n");
+			//pr_info("work: %u\n", work);
 			goto out_of_budget;
-		}
+		} 
 
 		qdma_unpack_c2h_cmpl(&cmpl, cmpl_ptr);
 
@@ -718,6 +720,7 @@ process_single_packet:
 	//pr_info("Out of while loop\n");
 
 	if (cmpl_ring->next_to_clean == cmpl_stat.pidx) {
+		pr_info("next_to_clean == pidx\n");
 		napi_cmpl_rval = napi_complete_done(napi, work);
 		if (debug)
 			netdev_info(
@@ -731,6 +734,7 @@ process_single_packet:
 		if (debug)
 			netdev_info(q->netdev, "onic_set_completion_tail to %u",cmpl_ring->next_to_clean);
 	} else if (cmpl_ring->next_to_clean == 0) {
+		pr_info("next_to_clean == 0\n");
 		napi_cmpl_rval = napi_complete_done(napi, work);
 		if (debug) {
 			netdev_info(
@@ -748,6 +752,7 @@ process_single_packet:
 		if (debug)
 			netdev_info(q->netdev, "onic_set_completion_tail to %u",cmpl_ring->next_to_clean);
 	} else if (skipped) {
+		pr_info("Skipped\n");
 		napi_cmpl_rval = napi_complete_done(napi, work);
 		if (debug) {
 			netdev_info(
@@ -794,6 +799,11 @@ out_of_budget:
 			"c2h_cmpl pkt_id %u, pkt_len %u, error %u, color %u cmpl_ring->color:%u",
 			cmpl.pkt_id, cmpl.pkt_len, cmpl.err, cmpl.color,
 			cmpl_ring->color);
+	}
+	if (work < 64) {
+		pr_info("Work LESS than budget\n");
+		pr_info("work: %u\n", work);
+		pr_info("budget: %u\n", budget);
 	}
 	return work;
 }

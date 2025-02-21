@@ -67,3 +67,7 @@ down:
 	sudo ip link set ${ONIC} down
 	sleep 1
 	sudo rmmod onic
+software:
+	sudo ethtool  --set-rxfh-indir ${ONIC} equal 1
+	sudo ./utility/ioctl -d /dev/onic_device -c 1
+	sudo ./utility/ioctl -d /dev/onic_device -c 4
