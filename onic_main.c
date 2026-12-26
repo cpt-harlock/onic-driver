@@ -232,9 +232,9 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 
 	netdev = alloc_etherdev_mq(sizeof(struct onic_private),
 				   ONIC_MAX_QUEUES);
-	printk("alloc_etherdev_mq max queues: %d\n", ONIC_MAX_QUEUES);
-	printk("netdev->num_tx_queues: %d\n", netdev->num_tx_queues);
-	printk("netdev->num_rx_queues: %d\n", netdev->num_rx_queues);
+	pr_debug("alloc_etherdev_mq max queues: %d\n", ONIC_MAX_QUEUES);
+	pr_debug("netdev->num_tx_queues: %d\n", netdev->num_tx_queues);
+	pr_debug("netdev->num_rx_queues: %d\n", netdev->num_rx_queues);
 	if (!netdev) {
 		dev_err(&pdev->dev, "alloc_etherdev_mq failed");
 		rv = -ENOMEM;

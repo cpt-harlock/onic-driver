@@ -280,7 +280,7 @@ static const struct onic_stats onic_gstrings_stats[] = {
 static void onic_get_drvinfo(struct net_device *netdev,
 			     struct ethtool_drvinfo *drvinfo)
 {
-	printk("onic_get_drvinfo\n");
+	pr_debug("onic_get_drvinfo\n");
 	struct onic_private *priv = netdev_priv(netdev);
 
 	strscpy(drvinfo->driver, onic_drv_name, sizeof(drvinfo->driver));
@@ -381,13 +381,13 @@ static int onic_get_sset_count(struct net_device *netdev, int sset)
 
 static u32 onic_get_rxfh_indir_size(struct net_device *dev)
 {
-	printk("onic_get_rxfh_indir_size\n");
+	pr_debug("onic_get_rxfh_indir_size\n");
 	return INDIRECTION_TABLE_SIZE;
 }
 
 static u32 onic_get_rxfh_key_size(struct net_device *netdev)
 {
-	printk("onic_get_rxfh_key_size\n");
+	pr_debug("onic_get_rxfh_key_size\n");
 	return ONIC_EN_RSS_KEY_SIZE;
 }
 
@@ -401,35 +401,35 @@ static int onic_get_rxfh(struct net_device *dev, struct ethtool_rxfh_param* para
 	u32 *ring_index = param->indir;
 	u8 *key = param->key;
 #endif
-	printk("onic_get_rxfh\n");
-	printk("ring_index: %p, key: %p, hfunc: %p\n", ring_index, key, hfunc);
+	pr_debug("onic_get_rxfh\n");
+	pr_debug("ring_index: %p, key: %p, hfunc: %p\n", ring_index, key, hfunc);
 	struct onic_private *priv = netdev_priv(dev);
 	u32 n = onic_get_rxfh_indir_size(dev);
 	u32 i;
 	u32 base_address = INDIRECTION_TABLE_BASE_ADDR;
 
 	if (ring_index) {
-		printk("ring_index\n");
+		pr_debug("ring_index\n");
 		for (i = 0; i < n; i++) {
 			ring_index[i] = 0xFFFF & onic_read_reg(&priv->hw, base_address + i * 4);
-			printk("offset: %x, val: %x\n", base_address + i * 4, ring_index[i]);
+			pr_debug("offset: %x, val: %x\n", base_address + i * 4, ring_index[i]);
 		}
 	}
 
 	if (key) {
 		base_address = 0x1600;
-		printk("key\n");
+		pr_debug("key\n");
 		for (i = 0; i < ONIC_EN_RSS_KEY_SIZE/4; i++) {
 			u32 val = onic_read_reg(&priv->hw, base_address + i*4);
 			memcpy(&key[i*4],&val, 4);
-			printk("offset: %x, val: %x\n", base_address + i*4, val);
+			pr_debug("offset: %x, val: %x\n", base_address + i*4, val);
 		}
 	}
 
 	if (hfunc)
 		*hfunc = ETH_RSS_HASH_TOP;
 
-	printk("onic_get_rxfh: return 0\n");
+	pr_debug("onic_get_rxfh: return 0\n");
 
 	return 0;
 }
@@ -444,8 +444,8 @@ static int onic_set_rxfh(struct net_device *dev, struct ethtool_rxfh_param *para
 	u32 *ring_index = param->indir;
 	u8 *key = param->key;
 #endif
-	printk("onic_set_rxfh\n");
-	printk("ring_index: %p, key: %p, hfunc: %u\n", ring_index, key, hfunc);
+	pr_debug("onic_set_rxfh\n");
+	pr_debug("ring_index: %p, key: %p, hfunc: %u\n", ring_index, key, hfunc);
 	struct onic_private *priv = netdev_priv(dev);
 	int n = onic_get_rxfh_indir_size(dev);
 	int i=0;
@@ -454,31 +454,31 @@ static int onic_set_rxfh(struct net_device *dev, struct ethtool_rxfh_param *para
 	// */
 	// Check that we have a valid ring index
 	if (!ring_index) {
-		printk("onic_set_rxfh: return -EINVAL\n");
-		printk("!ring_index\n");
+		pr_debug("onic_set_rxfh: return -EINVAL\n");
+		pr_debug("!ring_index\n");
 		return -EINVAL;
 	}
-	printk("ring_index: %p\n", ring_index);
+	pr_debug("ring_index: %p\n", ring_index);
 	for (i = 0; i < n; i++) {
 		// Check that the ring index is within the number of rx queues
 		if (ring_index[i] >= priv->num_rx_queues) {
-			printk("onic_set_rxfh: return -EINVAL\n");
-			printk("ring_index >= priv->num_rx_queues\n");
+			pr_debug("onic_set_rxfh: return -EINVAL\n");
+			pr_debug("ring_index >= priv->num_rx_queues\n");
 			return -EINVAL;
 		}
 		onic_write_reg(&priv->hw, INDIRECTION_TABLE_BASE_ADDR + i * 4, ring_index[i]);
-		printk("offset: %x, val: %x\n", INDIRECTION_TABLE_BASE_ADDR + i * 4, ring_index[i]);
+		pr_debug("offset: %x, val: %x\n", INDIRECTION_TABLE_BASE_ADDR + i * 4, ring_index[i]);
 	}
 
-	printk("key: %p\n", key);
+	pr_debug("key: %p\n", key);
 	if (!key) {
-		printk("!key\n");
+		pr_debug("!key\n");
 	}
 	else for (i = 0; i < ONIC_EN_RSS_KEY_SIZE/4; i++) {
 		u32 val;
 		memcpy(&val, &key[i*4], 4);
 		onic_write_reg(&priv->hw, 0x1600 + i*4, val);
-		printk("offset: %x, val: %x\n", 0x1600 + i*4, val);
+		pr_debug("offset: %x, val: %x\n", 0x1600 + i*4, val);
 	}
 	// Cannot change hash function
 	return 0;
@@ -486,7 +486,7 @@ static int onic_set_rxfh(struct net_device *dev, struct ethtool_rxfh_param *para
 
 int onic_get_rxnfc(struct net_device *dev, struct ethtool_rxnfc *info, u32 *rule_locs) {
 	struct onic_private *priv = netdev_priv(dev);
-	printk("onic_get_rxnfc\n");
+	pr_debug("onic_get_rxnfc\n");
 	info->data = priv->num_rx_queues;
 	return 0;
 }
