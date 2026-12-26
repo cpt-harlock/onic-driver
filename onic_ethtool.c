@@ -329,7 +329,6 @@ static void onic_get_ethtool_stats(struct net_device *netdev,
 
     func_id = PCI_FUNC(pdev->devfn);
 
-    //printk("onic_get_ethtool_stats\n");
     // Note :
     //   write 1 into REG_TICK (offset 0x2B0).
     //   this is WriteOnce/SelfClear (WO/SC).
@@ -382,9 +381,6 @@ static int onic_get_sset_count(struct net_device *netdev, int sset)
 
 static u32 onic_get_rxfh_indir_size(struct net_device *dev)
 {
-	//struct onic_private *priv = netdev_priv(dev);
-
-	//return rounddown_pow_of_two(priv->num_rx_queues);
 	printk("onic_get_rxfh_indir_size\n");
 	return INDIRECTION_TABLE_SIZE;
 }
@@ -395,33 +391,6 @@ static u32 onic_get_rxfh_key_size(struct net_device *netdev)
 	return ONIC_EN_RSS_KEY_SIZE;
 }
 
-/*static int onic_check_rxfh_func(struct net_device *dev, u8 hfunc)
-{
-	struct mlx4_en_priv *priv = netdev_priv(dev);
-
-	printk("onic_check_rxfh_func\n");
-	// check if requested function is supported by the device //
-	// We only have Toeplitz hash function
-	if (hfunc == ETH_RSS_HASH_TOP) {
-		//if (!(priv->mdev->dev->caps.flags2 & MLX4_DEV_CAP_FLAG2_RSS_TOP))
-		//	return -EINVAL;
-		//if (!(dev->features & NETIF_F_RXHASH))
-		//	en_warn(priv, "Toeplitz hash function should be used in conjunction with RX hashing for optimal performance\n");
-		printk("hfunc: %u\n", hfunc);
-		printk("onic_check_rxfh_func: return 0\n");
-		return 0;
-	} 
-	//else if (hfunc == ETH_RSS_HASH_XOR) {
-	//	if (!(priv->mdev->dev->caps.flags2 & MLX4_DEV_CAP_FLAG2_RSS_XOR))
-	//		return -EINVAL;
-	//	if (dev->features & NETIF_F_RXHASH)
-	//		en_warn(priv, "Enabling both XOR Hash function and RX Hashing can limit RPS functionality\n");
-	//	return 0;
-	//}
-	printk("onic_check_rxfh_func: return -EINVAL\n");
-	return -EINVAL;
-}
-*/
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0)
 static int onic_get_rxfh(struct net_device *dev, u32 *ring_index, u8 *key, u8 *hfunc)
 {
@@ -465,15 +434,12 @@ static int onic_get_rxfh(struct net_device *dev, struct ethtool_rxfh_param* para
 	return 0;
 }
 
-
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0)
 static int onic_set_rxfh(struct net_device *dev, const u32 *ring_index, const u8 *key, const u8 hfunc) 
 {
 #else
 static int onic_set_rxfh(struct net_device *dev, struct ethtool_rxfh_param *param, struct netlink_ext_ack *ack ) 
 {
-
-
 	u8 *hfunc = &param->hfunc;
 	u32 *ring_index = param->indir;
 	u8 *key = param->key;
@@ -506,9 +472,7 @@ static int onic_set_rxfh(struct net_device *dev, struct ethtool_rxfh_param *para
 
 	printk("key: %p\n", key);
 	if (!key) {
-		//printk("onic_set_rxfh: return -EINVAL\n");
 		printk("!key\n");
-		//return -EINVAL;
 	}
 	else for (i = 0; i < ONIC_EN_RSS_KEY_SIZE/4; i++) {
 		u32 val;
@@ -526,7 +490,6 @@ int onic_get_rxnfc(struct net_device *dev, struct ethtool_rxnfc *info, u32 *rule
 	info->data = priv->num_rx_queues;
 	return 0;
 }
-
 
 static const struct ethtool_ops onic_ethtool_ops = {
     .get_drvinfo       = onic_get_drvinfo,

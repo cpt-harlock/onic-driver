@@ -26,7 +26,6 @@
 #include <linux/bpf.h>
 #include <linux/bpf_trace.h>
 #include <linux/btf.h>
-//#include <linux/btf_ids.h>
 #include <linux/atomic.h>
 #include <linux/version.h>
 
@@ -137,29 +136,12 @@ static const unsigned char onic_default_dev_addr[] = {
 
 static int onic_xdp_setup(struct net_device *dev, struct bpf_prog *prog)
 {
-        //int i, frame_size = dev->mtu + ETH_HLEN + ETH_FCS_LEN + VLAN_HLEN;
         int i; 
 	struct onic_private *adapter = netdev_priv(dev);
 	if (adapter==NULL) return -EINVAL;
 	struct bpf_prog *old_prog;
 
-	//if (adapter->flags & IXGBE_FLAG_SRIOV_ENABLED)
-	//	return -EINVAL;
-
-	//if (adapter->flags & IXGBE_FLAG_DCB_ENABLED)
-	//	return -EINVAL;
-
-	/* verify onic ring attributes are sufficient for XDP */
-	//for (i = 0; i < adapter->num_rx_queues; i++) {
-		//struct onic_rx_queue *ring = adapter->rx_queue[i]->desc_ring;
-
-		//if (ring_is_rsc_enabled(ring))
-		//	return -EINVAL;
-
 		// TODO: check frame size!!
-		//if (frame_size > ixgbe_rx_bufsz(ring))
-		//	return -EINVAL;
-	//}
 
 	old_prog = xchg(&adapter->xdp_prog, prog);
 	for (i = 0; i < adapter->num_rx_queues; i++) {
@@ -168,33 +150,13 @@ static int onic_xdp_setup(struct net_device *dev, struct bpf_prog *prog)
 
 	if (old_prog)  
 		bpf_prog_put(old_prog);
-	
 
 	return 0;
 }
 
-//static u32 onic_xdp_query(struct net_device *dev)
-//{
-//	struct onic_private *adapter = netdev_priv(dev);
-//	const struct bpf_prog *xdp_prog;
-//	int i;
-
-	//pr_info("adapter = %p \n",adapter);
-	//pr_info("adapter name = %s \n",adapter->netdev->name);
-	//pr_info("adapter num queues = %d \n",adapter->num_rx_queues);
-	//ERROR in adapter->rx_queue[i] --> NULL
-	//for (i = 0; i < adapter->num_rx_queues; i++) {
-	//	xdp_prog = rtnl_dereference(adapter->rx_queue[i]->desc_ring.xdp_prog);
-	//	if (xdp_prog)
-	//		return xdp_prog->aux->id;
-	//}
-//	return 0;
-//}
-
 static int onic_xdp(struct net_device *dev, struct netdev_bpf *xdp)
 {
 	
-	//struct onic_private *adapter = netdev_priv(dev);
 	switch (xdp->command) {
 	case XDP_SETUP_PROG:
 		return onic_xdp_setup(dev, xdp->prog);
@@ -217,7 +179,6 @@ static const struct net_device_ops onic_netdev_ops = {
 	.ndo_get_stats64 = onic_get_stats64,
 	.ndo_bpf= onic_xdp,
 };
-
 
 extern void onic_set_ethtool_ops(struct net_device *netdev);
 
@@ -359,13 +320,6 @@ static int onic_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 			goto clear_interrupt;
 		}
 	}
-	//return register_btf_kfunc_id_set(BPF_PROG_TYPE_XDP, &bpf_task_kfunc_set); 
-	//rv = pagepool_init(priv);
-	//if (rv != 0) {
-	//	dev_err(&pdev->dev, "Failed to create pagepool");
-	//	goto clear_interrupt;
-	//}
-
 
 	// reset the device alternate function
 	onic_write_reg(&(priv->hw), P250_CONTROL_REG, 0);
@@ -400,7 +354,6 @@ static void onic_remove(struct pci_dev *pdev)
         static int xmc_remove=0;
 #endif
 
-	//pagepool_exit();
 	unregister_netdev(priv->netdev);
 
 	onic_clear_interrupt(priv);
@@ -436,13 +389,6 @@ static void onic_remove(struct pci_dev *pdev)
 /* #endif */
 /* }; */
 
-
-//__bpf_kfunc int bpf_wrapper_onic_sum(int a, int b)
-//{
-//	return onic_sum(a, b);
-//}
-
-
 static struct pci_driver pci_driver = {
 	.name = onic_drv_name,
 	.id_table = onic_pci_tbl,
@@ -460,7 +406,6 @@ static void __exit onic_exit_module(void)
 {
 	pci_unregister_driver(&pci_driver);
 }
-
 
 module_init(onic_init_module);
 module_exit(onic_exit_module);

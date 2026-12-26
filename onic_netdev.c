@@ -36,7 +36,6 @@
 #define fallthrough                    do {} while (0)  /* fallthrough */
 #endif
 
-
 volatile uint64_t rx_packets = 0;
 volatile uint64_t tx_packets = 0;
 volatile uint8_t send_counter_enabled = 0;
@@ -84,11 +83,9 @@ static void onic_tx_clean(struct onic_tx_queue *q)
 
 	if (test_and_set_bit(0, q->state))
 		return;
-	
 
 	// Unpacking PIDX/CIDX container
 	qdma_unpack_wb_stat(&wb, ring->wb);
-
 
 	if (wb.cidx == ring->next_to_clean) {
 		clear_bit(0, q->state);
@@ -104,13 +101,6 @@ static void onic_tx_clean(struct onic_tx_queue *q)
 		work += onic_ring_get_real_count(ring);
 
 	for (i = 0; i < work; ++i) {
-		//struct onic_tx_buffer *buf = &q->buffer[ring->next_to_clean];
-		//struct sk_buff *skb = buf->skb;
-
-		//dma_unmap_single(&priv->pdev->dev, buf->dma_addr, buf->len,
-		//		 DMA_TO_DEVICE);
-		//dev_kfree_skb_any(skb);
-
 		onic_ring_increment_tail(ring);
 	}
 
@@ -141,51 +131,8 @@ static void onic_rx_refill(struct onic_rx_queue *q)
 }
 
 #define METADATA_SIZE 8
-// NET_SKB_PAD + NET_IP_ALIGN;
-//#define IXGBE_XDP_PASS 0
-//#define IXGBE_XDP_CONSUMED 1
-
-/*
-static struct sk_buff *onic_run_xdp(struct onic_ring  *rx_ring,
-				     struct xdp_buff *xdp)
-{
-	int result = IXGBE_XDP_PASS;
-	struct bpf_prog *xdp_prog;
-	u32 act;
-
-	rcu_read_lock();
-	xdp_prog = READ_ONCE(rx_ring->xdp_prog);
-
-	if (!xdp_prog)
-		goto xdp_out;
-
-	act = bpf_prog_run_xdp(xdp_prog, xdp);
-	switch (act) {
-	case XDP_PASS:
-		break;
-	default:
-//#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
-		bpf_warn_invalid_xdp_action(NULL,xdp_prog,act);
-//#else
-		bpf_warn_invalid_xdp_action(act);
-//#endif
-		fallthrough;
-	case XDP_TX:
-	//case XDP_ABORTED:
-	//	trace_xdp_exception(rx_ring->netdev, xdp_prog, act);
-		// fallthrough -- handle aborts by dropping packet //
-	case XDP_DROP:
-		result = IXGBE_XDP_CONSUMED;
-		break;
-	}
-xdp_out:
-	rcu_read_unlock();
-	return ERR_PTR(-result);
-}
-*/
 
 typedef struct s_meta {
-	//unsigned short len;
 	unsigned short offset;
 }	t_meta;
 
@@ -214,8 +161,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	bool xdp_drop_flag=false;
 	metadata_header_t metadata_header;
 
-	//pr_info("Queue id: %u", qid);
-
 	for (i = 0; i < priv->num_tx_queues; i++)
 		onic_tx_clean(priv->tx_queue[i]);
 
@@ -228,7 +173,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 	qdma_unpack_c2h_cmpl(&cmpl, cmpl_ptr);
 	qdma_unpack_c2h_cmpl_stat(&cmpl_stat, cmpl_stat_ptr);
-	
 
 	color_stat = cmpl_stat.color;
 	if (debug)
@@ -297,7 +241,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		// getting the dma address of the buffer
 		struct qdma_c2h_st_desc *curr_desc = (struct qdma_c2h_st_desc *)rx_desc;
 
-
 		buf = &q->buffer[desc_ring->next_to_clean];
 		u8 *data;
 		u8 *metadata = NULL;
@@ -318,12 +261,7 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			int curr_len;
 			u32 act;
 
-			// Dump metadata header content
-			//pr_info("metadata_header.packet_bitmap: %x\n", metadata_header.packet_bitmap);
-			//pr_info("metadata_header.packet_len: %d %d %d %d\n", metadata_header.packet_len[0], metadata_header.packet_len[1], metadata_header.packet_len[2], metadata_header.packet_len[3]);
-
 			if (xdp_prog) {
-				//pr_info("xdp_prog enabled\n");
 				struct xdp_buff xdp;
 				int metadata_size;
 
@@ -352,21 +290,16 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			// set initial data pointer
 			curr_data = data;
 
-			//pr_info("metadata_header.packet_bitmap: %x\n", metadata_header.packet_bitmap);
 			for (int act_loop = 0; act_loop < 4; act_loop++)
 			{
 				curr_len = metadata_header.packet_len[act_loop];
 				// Check if the corresponding bit in the bitmap is set
 				// If not, skip the packet
 				if (!(metadata_header.packet_bitmap & (1 << act_loop))) {
-					//pr_info("skipping packet %d\n", act_loop);
 					goto skip_packet;
 				}
-				//pr_info("packet %d\n", act_loop);
 				rx_packets++;
 				priv->netdev_stats.rx_packets++;
-				//pr_info("act_loop: %d\n", act_loop);
-				//pr_info("curr_len: %d\n", curr_len);
 				xdp_drop_flag=false;
 				// extract the action from the response, first 4 bits
 				act = all_act & 0xF;
@@ -435,7 +368,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			len = cmpl.pkt_len;
 			data = (u8 *)(page_address(buf->pg) + buf->offset);
 			rx_packets++;
-			//pr_info("rx_packets: %llu\n", rx_packets);
 			priv->netdev_stats.rx_packets++;
 			u32 act;
 			if (xdp_prog) {
@@ -564,8 +496,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			//https://docs.kernel.org/networking/napi.html
 			// The poll method returns the amount of work done. If the driver still has outstanding work to do (e.g. budget was exhausted) the poll method should return exactly budget. 
 			// In that case, the NAPI instance will be serviced/polled again (without the need to be scheduled).
-			//napi_complete(napi);
-			//napi_reschedule(napi);
 			onic_set_completion_tail(priv->hw.qdma, qid,
 		             cmpl_ring->next_to_clean, 0);
 			goto out_of_budget;
@@ -644,8 +574,6 @@ out_of_budget:
 	}
 	return work;
 }
-
-
 
 static void onic_clear_tx_queue(struct onic_private *priv, u16 qid)
 {
@@ -804,8 +732,6 @@ static void onic_clear_rx_queue(struct onic_private *priv, u16 qid)
 		dma_free_coherent(&priv->pdev->dev, size, ring->desc,
 				  ring->dma_addr);
 
-
-
 	kfree(q->buffer);
 	kfree(q);
 	priv->rx_queue[qid] = NULL;
@@ -815,7 +741,6 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 {
 	const u8 bufsz_idx = 13;
 	const u8 desc_rngcnt_idx = 13;
-	//const u8 cmpl_rngcnt_idx = 15;
 	const u8 cmpl_rngcnt_idx = 13;
 	struct net_device *dev = priv->netdev;
 	struct onic_rx_queue *q;
@@ -890,8 +815,6 @@ static int onic_init_rx_queue(struct onic_private *priv, u16 qid)
 		struct page *pg = q->buffer[i].pg;
 		unsigned int offset = q->buffer[i].offset;
 
-		//desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
-		//			     DMA_FROM_DEVICE);
 		// Map bidirectionally for XDP
 		desc.dst_addr = dma_map_page(&priv->pdev->dev, pg, 0, PAGE_SIZE,
 					     DMA_BIDIRECTIONAL);
@@ -1050,7 +973,6 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsign
 	struct qdma_h2c_st_desc desc;
 	u8 *desc_ptr;
 	static uint64_t send_counter = 0;
-	//int rv;
 
 	bool debug = 1;
 	q = priv->tx_queue[qid];
@@ -1066,17 +988,6 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsign
 	
 	// use for further cleaning
 	q->buffer[ring->next_to_use].pg = buf->pg;
-
-
-	//dma_addr = dma_map_single(&priv->pdev->dev, data, len, DMA_TO_DEVICE);
-
-	//if (unlikely(dma_mapping_error(&priv->pdev->dev, dma_addr))) {
-	//	if (debug)
-	//		netdev_info(dev, "dma_mapping_error");
-	//	priv->netdev_stats.tx_dropped++;
-	//	priv->netdev_stats.tx_errors++;
-	//	return 0;
-	//}
 
 	desc_ptr = ring->desc + QDMA_H2C_ST_DESC_SIZE * ring->next_to_use;
 	desc.len = len;
@@ -1100,18 +1011,6 @@ netdev_tx_t onic_xmit_xdp_frame_differed(struct net_device *dev, u16 qid, unsign
 		}
 	}
 	return 0;
-//#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
-//	if (onic_ring_full(ring) || !netdev_xmit_more()) {
-//#elif defined(RHEL_RELEASE_CODE) 
-//#if RHEL_RELEASE_CODE >= RHEL_RELEASE_VERSION(8, 1)
-//        if (onic_ring_full(ring) || !netdev_xmit_more()) {
-//#endif
-//#else
-//	if (onic_ring_full(ring) || !skb->xmit_more) {
-//#endif
-//		wmb();
-//		onic_set_tx_head(priv->hw.qdma, qid, ring->next_to_use);
-//	}
 
 }
 
@@ -1140,15 +1039,10 @@ netdev_tx_t onic_xmit_xdp_frame(struct net_device *dev, unsigned char* data, uns
 
 	//TODO: check if we need to pad the packet
 	/* minimum Ethernet packet length is 60 */
-	//rv = skb_put_padto(skb, ETH_ZLEN);
-
-	//if (rv < 0)
-	//	netdev_err(dev, "skb_put_padto failed, err = %d", rv);
 
 	dma_addr = dma_map_single(&priv->pdev->dev, data, len, DMA_TO_DEVICE);
 
 	if (unlikely(dma_mapping_error(&priv->pdev->dev, dma_addr))) {
-		//dev_kfree_skb(skb);
 		priv->netdev_stats.tx_dropped++;
 		priv->netdev_stats.tx_errors++;
 		return 0;
