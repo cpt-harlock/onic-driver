@@ -35,7 +35,6 @@
 #include "onic_common.h"
 #include "onic_netdev.h"
 #include "onic_ioctl.h"
-#include "onic_pagepool.h"
 #include "onic_register.h"
 
 #undef CMS_SUPPORT    /* Need CMS IP in the design @320000 offset */

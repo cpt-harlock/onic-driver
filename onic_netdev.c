@@ -25,7 +25,6 @@
 #include "onic_netdev.h"
 #include "qdma_access/qdma_register.h"
 #include "onic.h"
-#include "onic_pagepool.h"
 #include "qdma_export.h"
 #include "onic_custom.h"
 #define ONIC_TX_BATCH_SIZE  32
