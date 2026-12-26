@@ -1,3 +1,36 @@
+# OpenNIC Driver with XDP support
+
+This is a fork of the [AMD OpenNIC driver](https://github.com/Xilinx/open-nic-driver)
+that adds [XDP](https://docs.kernel.org/bpf/) support to the Linux driver for
+Xilinx Alveo SmartNICs. It was developed at Sapienza University of Rome by Andrea
+Monterubbiano and Salvatore Pontarelli.
+
+**This is a research prototype**, not a production driver.
+
+## What this fork adds
+
+- **Native XDP** in the NAPI receive path (`onic_rx_poll()` in `onic_netdev.c`),
+  with `XDP_PASS`, `XDP_DROP`, `XDP_TX` and `XDP_ABORTED`.
+- **Packet batching**: together with a custom FPGA module, the driver can pass
+  several packets to a single XDP program run. This is the driver side of
+  [X2DP](https://doi.org/10.1145/3744969.3748399) (SIGCOMM 2025 poster).
+- **Per-queue XDP statistics**, available through `ethtool -S`.
+- **RSS configuration** of the indirection table and hash key through `ethtool`.
+- **A character device** to configure batching at run time (`onic_ioctl.c`, with
+  a command line tool in `utility/`).
+
+Example XDP programs are in `test_xdp/`.
+
+## Known limitations
+
+- `XDP_REDIRECT` is not supported.
+- Changes to the packet start or length made by an XDP program are ignored when
+  the program returns `XDP_PASS`.
+
+The original documentation follows.
+
+---
+
 # AMD OpenNIC Driver
 
 This is one of the three components of the
